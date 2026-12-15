@@ -128,16 +128,77 @@ Diferidos. Se documentan pero no entran al roadmap actual.
 
 ## Traceability
 
-Se completa al crear el roadmap.
-
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| FND-01 | Phase 1 | Pending |
+| FND-02 | Phase 1 | Pending |
+| FND-03 | Phase 1 | Pending |
+| FND-04 | Phase 1 | Pending |
+| FND-05 | Phase 1 | Pending |
+| FND-06 | Phase 1 | Pending |
+| FND-07 | Phase 1 | Pending |
+| CAT-01 | Phase 5 | Pending |
+| CAT-02 | Phase 5 | Pending |
+| CAT-03 | Phase 5 | Pending |
+| CAT-04 | Phase 5 | Pending |
+| CAT-05 | Phase 5 | Pending |
+| CAT-06 | Phase 2 | Pending |
+| CHK-01 | Phase 5 | Pending |
+| CHK-02 | Phase 5 | Pending |
+| CHK-03 | Phase 5 | Pending |
+| CHK-04 | Phase 5 | Pending |
+| CHK-05 | Phase 5 | Pending |
+| CHK-06 | Phase 5 | Pending |
+| CHK-07 | Phase 5 | Pending |
+| CHK-08 | Phase 5 | Pending |
+| CHK-09 | Phase 5 | Pending |
+| CHK-10 | Phase 5 | Pending |
+| PAY-01 | Phase 5 | Pending |
+| PAY-02 | Phase 5 | Pending |
+| PAY-03 | Phase 5 | Pending |
+| TXN-01 | Phase 4 | Pending |
+| TXN-02 | Phase 4 | Pending |
+| TXN-03 | Phase 4 | Pending |
+| TXN-04 | Phase 4 | Pending |
+| TXN-05 | Phase 2 | Pending |
+| TXN-06 | Phase 4 | Pending |
+| TXN-07 | Phase 7 | Pending |
+| TXN-08 | Phase 2 | Pending |
+| API-01 | Phase 3 | Pending |
+| API-02 | Phase 3 | Pending |
+| API-03 | Phase 3 | Pending |
+| API-04 | Phase 3 | Pending |
+| API-05 | Phase 3 | Pending |
+| API-06 | Phase 3 | Pending |
+| API-07 | Phase 2 | Pending |
+| RES-01 | Phase 6 | Pending |
+| RES-02 | Phase 6 | Pending |
+| RES-03 | Phase 6 | Pending |
+| RES-04 | Phase 6 | Pending |
+| RES-05 | Phase 6 | Pending |
+| RES-06 | Phase 6 | Pending |
+| RES-07 | Phase 5 | Pending |
+| SEC-01 | Phase 7 | Pending |
+| SEC-02 | Phase 7 | Pending |
+| SEC-03 | Phase 3 | Pending |
+| SEC-04 | Phase 7 | Pending |
+| SEC-05 | Phase 3 | Pending |
+| SEC-06 | Phase 7 | Pending |
+| INF-01 | Phase 3 | Pending |
+| INF-02 | Phase 3 | Pending |
+| INF-03 | Phase 7 | Pending |
+| INF-04 | Phase 7 | Pending |
+| DOC-01 | Phase 8 | Pending |
+| DOC-02 | Phase 8 | Pending |
+| DOC-03 | Phase 8 | Pending |
+| DOC-04 | Phase 8 | Pending |
+| DOC-05 | Phase 8 | Pending |
 
 **Coverage:**
 - v1 requirements: 63 total
-- Mapped to phases: 0
-- Unmapped: 63 ⚠️
+- Mapped to phases: 63
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-12-15*
-*Last updated: 2026-12-15 after initial definition*
+*Last updated: 2026-12-15 after roadmap creation*
