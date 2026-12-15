@@ -556,11 +556,14 @@ it('rejects empty city', () => {
 | A6 | `gsd/*` and `dependabot/*` branches are not wanted in the branch regex | Pattern 9 | A tool-created branch is rejected at pre-push |
 | A7 | `enforce_admins: false` is the owner's preference | Pattern 11 | User chooses at confirmation |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Does the existing history already match the real terms?** Unknown until the user runs `history` with their `.guard-terms`. Recommendation: run it before the F2 PR; if hits exist, stop and ask the user (D-05 says do not rewrite, so the guard would need a history baseline/allowlist by commit sha).
+   RESOLVED: plan 01-02 Task 4 runs `node scripts/guard.cjs history --require-terms` with the real `.guard-terms` before pushing `feat/guards`; any hit stops the plan with a user checkpoint that lists only redacted rule ids and short shas (no rewrite, per D-05). Full git SHAs recorded in `.planning/**` markdown are handled by the 40-char git SHA exemption of `HEX_LONG` (plan 01-02 Task 1).
 2. **Guard coverage threshold:** discretion item. Recommendation: yes, threshold 80 on `scripts/*.cjs` (own Jest config), run in `quality`, not part of FND-02's apps requirement.
+   RESOLVED: plan 01-01 Task 2 creates `scripts/jest.config.cjs` with `coverageThreshold.global` 80 on all four metrics over `scripts/*.cjs`, exposed as root `test:scripts` (alias `test:guard`) and run in the `quality` job (plan 01-01 Task 3); `check-coverage-thresholds.cjs` also enforces it via `checkScriptsConfig`.
 3. **Guard tests location:** recommended root `scripts/__tests__` (no extra workspace; `jest` added as root devDependency).
+   RESOLVED: root `scripts/__tests__/` holds `check-coverage.test.cjs` (plan 01-01 Task 2) and `guard-core.test.cjs` / `guard-cli.test.cjs` (plan 01-02 Tasks 1-2); `jest@30.5.2` is a root devDependency (plan 01-01 Task 2).
 
 ## Environment Availability
 
