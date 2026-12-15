@@ -45,6 +45,8 @@ Las decisiones quedan registradas en PROJECT.md (Key Decisions). Decisiones reci
 - Same-origin: CloudFront sirve `/*` desde S3 y `/api/*` desde API Gateway; `config.json` en runtime
 - Expiración de reservas: conciliación perezosa en `GET /transactions/:id` (Phase 4) más barrido EventBridge (Phase 7)
 - Node 24 en `engines`, `.nvmrc`, CI y Lambda
+- Ramas: una rama `feat/<feature>` y un PR a `main` por plan (feature), no por fase; `git.branching_strategy: "none"` y las ramas se crean a mano al ejecutar cada plan (2026-12-15)
+- Persistencia en `localStorage` (la spec lo nombra) en lugar de `sessionStorage`: sobre versionado, validado con Zod, con expiración, sin datos de tarjeta (2026-12-15)
 
 ### Pending Todos
 

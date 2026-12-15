@@ -72,7 +72,7 @@ Requisitos de la entrega. Cada uno se asigna a exactamente una fase del roadmap.
 - [ ] **RES-02**: El cliente ve el estado final (APPROVED/DECLINED/ERROR/VOIDED) con el detalle de la transacción y, si fue aprobada, la delivery creada con su referencia
 - [ ] **RES-03**: "Try another card" reabre el modal con los datos de entrega precargados
 - [ ] **RES-04**: "Volver a productos" reinicia el checkout y vuelve a pedir el stock actualizado
-- [ ] **RES-05**: El estado de Redux se persiste en `sessionStorage` con una allowlist en un sobre versionado y validado con Zod; nunca contiene PAN, CVC ni fecha (lo comprueba un test)
+- [ ] **RES-05**: El estado de Redux se persiste en `localStorage` (como indica la spec) con una allowlist en un sobre versionado con expiración y validado con Zod; nunca contiene PAN, CVC ni fecha (lo comprueba un test)
 - [ ] **RES-06**: Al refrescar con una transacción PENDING se reanuda el sondeo hasta el estado final; si el token de tarjeta persistido venció o falta, el cliente vuelve al formulario de tarjeta
 - [ ] **RES-07**: El front usa Redux Toolkit con slices por dominio, thunks con puertos inyectados y selectores; sin router (el paso persistido controla las pantallas)
 
@@ -98,7 +98,7 @@ Requisitos de la entrega. Cada uno se asigna a exactamente una fase del roadmap.
 - [ ] **DOC-02**: El README documenta las cifras de Lighthouse en mobile, el resultado de Observatory y el diseño de expiración de reservas y del webhook
 - [ ] **DOC-03**: La UI se verifica en 375×667 y 320 en Chromium, Firefox y WebKit
 - [ ] **DOC-04**: Un smoke E2E con Playwright en los 3 motores cubre el camino feliz y el refresco en PENDING (con la pasarela simulada a nivel de red)
-- [ ] **DOC-05**: Repo público con historial progresivo: rama y PR por fase, commits convencionales, sin rastro del nombre de marca ni de secretos en todo el `git log`
+- [ ] **DOC-05**: Repo público con historial progresivo: rama y PR por feature (una por plan), commits convencionales, sin rastro del nombre de marca ni de secretos en todo el `git log`
 
 ## v2 Requirements
 

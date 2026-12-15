@@ -2,7 +2,7 @@
 
 ## Overview
 
-SPA mobile-first de checkout con tarjeta contra una pasarela de pagos sandbox, con una API NestJS hexagonal en Lambda y DynamoDB, desplegada con CDK. El camino: primero cimientos estrictos (CI con cobertura, contratos, kernel `Result`), luego el núcleo de la API con fakes y DynamoDB, el primer deploy de la API para eliminar el riesgo de empaquetado, la integración con la pasarela, el front en dos tramos (catálogo/checkout y transacción/recuperación), el deploy del front con seguridad y, al final, pulido con evidencia (README, cross-browser). Cada fase es una rama y un PR con commits convencionales.
+SPA mobile-first de checkout con tarjeta contra una pasarela de pagos sandbox, con una API NestJS hexagonal en Lambda y DynamoDB, desplegada con CDK. El camino: primero cimientos estrictos (CI con cobertura, contratos, kernel `Result`), luego el núcleo de la API con fakes y DynamoDB, el primer deploy de la API para eliminar el riesgo de empaquetado, la integración con la pasarela, el front en dos tramos (catálogo/checkout y transacción/recuperación), el deploy del front con seguridad y, al final, pulido con evidencia (README, cross-browser). Cada fase agrupa varias features; cada feature (un plan) es una rama `feat/<feature>` con su PR a `main` y commits convencionales, como recomienda la spec.
 
 ## Phases
 
@@ -90,7 +90,7 @@ SPA mobile-first de checkout con tarjeta contra una pasarela de pagos sandbox, c
   2. El cliente ve el estado final (APPROVED/DECLINED/ERROR/VOIDED) con el detalle de la transacción, las cuotas y, si fue aprobada, la delivery con su referencia
   3. "Try another card" reabre el modal con los datos de entrega precargados, y "Volver a productos" reinicia el checkout y muestra el stock actualizado
   4. Refrescar la página con una transacción PENDING reanuda el sondeo hasta el estado final; si el token de tarjeta venció, el cliente vuelve al formulario de tarjeta
-  5. Lo persistido en `sessionStorage` es un sobre versionado y validado que nunca contiene PAN, CVC ni fecha, comprobado por un test
+  5. Lo persistido en `localStorage` es un sobre versionado y validado que nunca contiene PAN, CVC ni fecha, comprobado por un test
 **Plans**: TBD
 **UI hint**: yes
 
@@ -116,7 +116,7 @@ SPA mobile-first de checkout con tarjeta contra una pasarela de pagos sandbox, c
   2. El README documenta cifras de Lighthouse en mobile, el resultado de Observatory y el diseño de expiración de reservas y del webhook
   3. La UI se verifica sin desbordes en 375×667 y 320 en Chromium, Firefox y WebKit
   4. Un smoke E2E con Playwright en los tres motores recorre el camino feliz y el refresco en PENDING con la pasarela simulada a nivel de red
-  5. El repo es público, con rama y PR por fase, commits convencionales y sin rastro del nombre de marca ni de secretos en todo el `git log`
+  5. El repo es público, con rama y PR por feature, commits convencionales y sin rastro del nombre de marca ni de secretos en todo el `git log`
 **Plans**: TBD
 **UI hint**: yes
 

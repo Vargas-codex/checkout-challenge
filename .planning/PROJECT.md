@@ -82,7 +82,7 @@ Meta: **≥100 puntos** (base 100 + bonus 50). Entregar lo antes posible, sin fe
 
 **Entregables**
 - [ ] README: arquitectura, modelo de datos DynamoDB, link a Swagger público, tablas de cobertura front/back, links del deploy, instrucciones locales
-- [ ] Repo público en GitHub con historial progresivo: rama + PR por fase/feature, commits convencionales
+- [ ] Repo público en GitHub con historial progresivo: rama + PR por feature (lo recomienda la spec): cada plan GSD es una feature, con rama `feat/<feature>`, PR a `main` y merge antes de empezar la siguiente, commits convencionales
 
 ### Out of Scope
 
@@ -109,7 +109,7 @@ Meta: **≥100 puntos** (base 100 + bonus 50). Entregar lo antes posible, sin fe
 
 - **Confidencialidad (REGLA DURA)**: el nombre de la empresa evaluadora y el de la pasarela NUNCA aparecen en ningún archivo, commit, rama, PR ni en el nombre del repo. Usar "payment provider"/"pasarela de pagos". El pre-commit lo bloquea.
 - **Secretos (REGLA DURA)**: llaves, URLs del sandbox y credenciales nunca en archivos versionados (incluido `.planning/`). Solo en `.env` (ignorado) y AWS Secrets Manager/SSM. Siempre sandbox.
-- **Historial (REGLA DURA)**: rama + PR por fase/feature, commits convencionales y progresivos. Un repo sin historial se anula por fraude.
+- **Historial (REGLA DURA)**: rama + PR por feature (lo recomienda la spec): cada plan GSD es una feature, con rama `feat/<feature>`, PR a `main` y merge antes de empezar la siguiente; commits convencionales y progresivos. Un repo sin historial se anula por fraude.
 - **Stack (REGLA DURA)**: React (front) y NestJS (back), únicamente. Redux obligatorio. Jest obligatorio en ambos, no Vitest.
 - **Cobertura**: >80% en front y back, forzada en CI desde la fase 1 (los umbrales nunca se bajan para pasar).
 - **Mobile-first**: viewport mínimo de referencia iPhone SE (750×1334 físicos = 375×667 CSS px); nada se sale de la UI.
@@ -133,6 +133,8 @@ Meta: **≥100 puntos** (base 100 + bonus 50). Entregar lo antes posible, sin fe
 | Zod en `packages/contracts` | Una fuente de verdad para validación front/back y tipos | — Pending |
 | CSS propio (custom properties + flexbox/grid), sin framework CSS | Suma al bonus de CSS; el backdrop se implementa a mano siguiendo el patrón Material | — Pending |
 | Headers de seguridad en CloudFront response headers policy | Aplica a la SPA estática; nota alta en Mozilla Observatory | — Pending |
+| Rama + PR por feature (un plan GSD = una feature), no por fase | Lo recomienda la spec; historial progresivo con PRs pequeños | — Pending |
+| Persistencia en `localStorage` con sobre versionado y expiración | La spec nombra localStorage; recupera el flujo incluso al reabrir la pestaña | — Pending |
 
 ## Evolution
 
