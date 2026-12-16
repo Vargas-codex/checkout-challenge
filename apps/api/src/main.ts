@@ -1,0 +1,8 @@
+import { createApp } from './create-app.js';
+
+async function bootstrap(): Promise<void> {
+  const app = await createApp();
+  await app.listen(Number(process.env.PORT ?? 3000));
+}
+
+void bootstrap();
