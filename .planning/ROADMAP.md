@@ -51,7 +51,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 01-04-PLAN.md — scaffold React + Vite + Redux + Jest jsdom y escaneo del bundle web (feat/web-scaffold)
+- [x] 01-04-PLAN.md — scaffold React + Vite + Redux + Jest jsdom y escaneo del bundle web (feat/web-scaffold)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -174,7 +174,7 @@ Las fases se ejecutan en orden numérico: 1 → 2 → 3 → 4 → 5 → 6 → 7 
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Fundaciones, CI y contratos | 3/5 | In Progress|  |
+| 1. Fundaciones, CI y contratos | 4/5 | In Progress|  |
 | 2. Núcleo de la API y adaptadores DynamoDB | 0/TBD | Not started | - |
 | 3. Capa HTTP, Swagger y primer deploy de la API | 0/TBD | Not started | - |
 | 4. Pasarela de pagos, webhook y ruta de sondeo en servidor | 0/TBD | Not started | - |
