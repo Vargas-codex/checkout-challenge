@@ -125,14 +125,25 @@ describe('scanText secret rules', () => {
   });
 
   test('allowlist is by exact path and rule', () => {
-    expect(scan(pubKey, '.env.example')).toEqual([]);
-    expect(ids(scan(pubKey, 'other/.env.example'))).toContain('KEY_PUBLIC_PRIVATE');
-    expect(ids(scan(awsKey, '.env.example'))).toEqual(['AWS_ACCESS_KEY']);
     expect(scan(hex64, 'pnpm-lock.yaml')).toEqual([]);
+    expect(scan(hex64, '.\\pnpm-lock.yaml')).toEqual([]);
+    expect(ids(scan(hex64, 'other/pnpm-lock.yaml'))).toEqual(['HEX_LONG']);
     expect(scan(`uses: a/b@${sha40}`, '.github/workflows/ci.yml')).toEqual([]);
     expect(ids(scan(`uses: a/b@${sha40}`, '.github/workflows/other.yml'))).toEqual(['HEX_LONG']);
-    expect(scan(pubKey, '.\\.env.example')).toEqual([]);
     expect(ids(scan(pubKey, 'pnpm-lock.yaml'))).toContain('KEY_PUBLIC_PRIVATE');
+  });
+
+  test('.env.example is not allowlisted: real-shaped keys are reported there', () => {
+    for (const file of ['.env.example', '.\\.env.example']) {
+      expect(ids(scan(`PAYMENT_PUBLIC_KEY=${pubKey}`, file))).toContain('KEY_PUBLIC_PRIVATE');
+      expect(ids(scan(`PAYMENT_PRIVATE_KEY=${prvKey}`, file))).toContain('KEY_PUBLIC_PRIVATE');
+      expect(ids(scan(`PAYMENT_EVENTS_KEY=${eventsKey}`, file))).toContain('KEY_EVENTS_INTEGRITY');
+      expect(ids(scan(`X=${integrityKey}`, file))).toContain('KEY_EVENTS_INTEGRITY');
+      expect(ids(scan(awsKey, file))).toEqual(['AWS_ACCESS_KEY']);
+    }
+    // Digit-free placeholders never match.
+    expect(scan('k=pu' + 'b_stagtest_xxx', '.env.example')).toEqual([]);
+    expect(scan('k=stagtest' + '_events_xxx', '.env.example')).toEqual([]);
   });
 
   test('terms are reported with 1-based lines and are never allowlisted', () => {

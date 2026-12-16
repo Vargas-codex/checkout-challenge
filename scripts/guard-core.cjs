@@ -97,9 +97,9 @@ const SECRET_RULES = [
 ];
 
 // Exact-path entries only, never directories. Terms are never allowlisted.
+// `.env.example` is deliberately NOT allowlisted: its placeholders are digit-free so the
+// key rules never match them, and a real key pasted there must still be caught.
 const ALLOWLIST = [
-  // Placeholder values for the sandbox variables live here by design.
-  { path: '.env.example', rules: ['KEY_PUBLIC_PRIVATE', 'KEY_EVENTS_INTEGRITY'] },
   // The lockfile holds integrity hashes.
   { path: 'pnpm-lock.yaml', rules: ['HEX_LONG'] },
   // Workflow actions are pinned to full 40-char commit shas (required by the CI policy).
