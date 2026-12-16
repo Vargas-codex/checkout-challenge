@@ -248,6 +248,30 @@ describe('parsePrePushStdin', () => {
     expect(core.parsePrePushStdin(text)).toEqual(['feat/a', 'feat/b']);
     expect(core.parsePrePushStdin(undefined)).toEqual([]);
   });
+
+  test('parsePrePushUpdates keeps every non-deleting update with both shas', () => {
+    const text = [
+      `refs/heads/feat/a ${sha40} refs/heads/feat/a ${zero}`,
+      `(delete) ${zero} refs/heads/feat/gone ${sha40}`,
+      `refs/tags/v1 ${sha40} refs/tags/v1 ${hex64.slice(0, 40)}`,
+    ].join('\r\n');
+    expect(core.parsePrePushUpdates(text)).toEqual([
+      {
+        localRef: 'refs/heads/feat/a',
+        localSha: sha40,
+        remoteRef: 'refs/heads/feat/a',
+        remoteSha: zero,
+      },
+      {
+        localRef: 'refs/tags/v1',
+        localSha: sha40,
+        remoteRef: 'refs/tags/v1',
+        remoteSha: hex64.slice(0, 40),
+      },
+    ]);
+    expect(core.isZeroSha(zero)).toBe(true);
+    expect(core.isZeroSha(sha40)).toBe(false);
+  });
 });
 
 describe('addedLinesFromPatch', () => {

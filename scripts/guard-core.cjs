@@ -223,18 +223,35 @@ function checkBranchName(name, termRules) {
   return hits;
 }
 
-function parsePrePushStdin(text) {
-  const names = new Set();
-  const prefix = 'refs/heads/';
+function isZeroSha(sha) {
+  return /^0+$/.test(String(sha));
+}
+
+// pre-push stdin: "<local ref> <local sha> <remote ref> <remote sha>" per line; deletions skipped.
+function parsePrePushUpdates(text) {
+  const out = [];
   for (const raw of String(text || '').split(/\r?\n/)) {
     const fields = raw.trim().split(/\s+/);
     if (fields.length < 4) continue;
-    const [localRef, localSha, remoteRef] = fields;
-    if (/^0+$/.test(localSha)) continue;
+    const [localRef, localSha, remoteRef, remoteSha] = fields;
+    if (isZeroSha(localSha)) continue;
+    out.push({ localRef, localSha, remoteRef, remoteSha });
+  }
+  return out;
+}
+
+function branchNamesFromUpdates(updates) {
+  const names = new Set();
+  const prefix = 'refs/heads/';
+  for (const { localRef, remoteRef } of updates) {
     if (localRef.startsWith(prefix)) names.add(localRef.slice(prefix.length));
     if (remoteRef.startsWith(prefix)) names.add(remoteRef.slice(prefix.length));
   }
   return [...names];
+}
+
+function parsePrePushStdin(text) {
+  return branchNamesFromUpdates(parsePrePushUpdates(text));
 }
 
 function addedLinesFromPatch(patchText) {
@@ -280,6 +297,9 @@ module.exports = {
   isKnownBinaryPath,
   decodeText,
   checkBranchName,
+  isZeroSha,
+  parsePrePushUpdates,
+  branchNamesFromUpdates,
   parsePrePushStdin,
   addedLinesFromPatch,
   redact,

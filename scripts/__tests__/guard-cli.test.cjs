@@ -170,6 +170,58 @@ describe('run: branch', () => {
     const del = `(delete) ${zero} refs/heads/Bad ${sha40}\n`;
     expect(exec(['branch', '--stdin'], { stdin: del }).code).toBe(0);
   });
+
+  describe('--stdin also scans the content being pushed', () => {
+    const zero = '0'.repeat(40);
+    const local = 'cd'.repeat(20);
+    const remote = 'ef'.repeat(20);
+    const MARK = '@@COMMIT@@';
+    const fake = ({ known = true, patch = '', meta = '' } = {}) => {
+      const calls = [];
+      const git = (c) => {
+        calls.push(c);
+        if (c.startsWith('cat-file')) {
+          if (!known) throw new Error('git cat-file failed');
+          return '';
+        }
+        return c.startsWith('log --format=') ? meta : patch;
+      };
+      return { calls, git };
+    };
+
+    test('new branch: scans commits no remote has, and reports a term in an added line', () => {
+      const patch = `${MARK}abc1234\n--- /dev/null\n+++ b/a.txt\n+x ${TERM}\n`;
+      const { calls, git } = fake({ patch });
+      const stdin = `refs/heads/feat/a ${local} refs/heads/feat/a ${zero}\n`;
+      const r = exec(['branch', '--stdin'], { stdin, git });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain('TERM#0 abc1234');
+      expect(r.all).not.toContain(TERM);
+      expect(calls.some((c) => c.endsWith(`${local} --not --remotes`))).toBe(true);
+      expect(calls.some((c) => c.startsWith('cat-file'))).toBe(false);
+    });
+
+    test('existing branch: scans remote..local and reports a secret or a term in a message', () => {
+      const meta = `\x01abc1234\x02A <a@x.invalid>\x02C <c@x.invalid>\x02fix: ${TERM}`;
+      const patch = `${MARK}abc1234\n--- /dev/null\n+++ b/src/a.ts\n+k=${pubKey}\n`;
+      const { calls, git } = fake({ meta, patch });
+      const stdin = `refs/heads/feat/a ${local} refs/heads/feat/a ${remote}\n`;
+      const r = exec(['branch', '--stdin'], { stdin, git });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain('KEY_PUBLIC_PRIVATE abc1234');
+      expect(r.err).toContain('TERM#0 abc1234');
+      expect(r.all).not.toContain(TERM);
+      expect(calls).toContain(`cat-file -e ${remote}^{commit}`);
+      expect(calls.some((c) => c.endsWith(` ${remote}..${local}`))).toBe(true);
+    });
+
+    test('unknown remote tip falls back to the unpublished range; clean pushes pass', () => {
+      const { calls, git } = fake({ known: false });
+      const stdin = `refs/tags/v1 ${local} refs/tags/v1 ${remote}\n`;
+      expect(exec(['branch', '--stdin'], { stdin, git }).code).toBe(0);
+      expect(calls.some((c) => c.endsWith(`${local} --not --remotes`))).toBe(true);
+    });
+  });
 });
 
 describe('run: tree', () => {
@@ -195,7 +247,7 @@ describe('run: history', () => {
   const gitFor =
     ({ meta = '', refs = '', patch = '' }) =>
     (c) => {
-      if (c.startsWith('log --all --format')) return meta;
+      if (c.startsWith('log --format=')) return meta;
       if (c.startsWith('for-each-ref')) return refs;
       return patch;
     };
