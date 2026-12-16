@@ -26,8 +26,8 @@ const FIXED_GIT_DIRS = [
   '/usr/local/bin',
   '/bin',
   '/opt/homebrew/bin',
-  'C:\\Program Files\\Git\\cmd',
-  'C:\\Program Files\\Git\\bin',
+  String.raw`C:\Program Files\Git\cmd`,
+  String.raw`C:\Program Files\Git\bin`,
 ];
 
 // Resolve git to an absolute path from fixed system directories only (never from PATH).
@@ -175,8 +175,8 @@ function scanDist(dirsArg, ctx) {
       ctx.stdout.write('guard: no dist directories\n');
       return [];
     }
-  } else {
-    if (!dirs.every((d) => ctx.fs.existsSync(d))) throw new Error('dist directory not found');
+  } else if (!dirs.every((d) => ctx.fs.existsSync(d))) {
+    throw new Error('dist directory not found');
   }
   const files = [];
   for (const dir of dirs) walk(dir, ctx, files);
