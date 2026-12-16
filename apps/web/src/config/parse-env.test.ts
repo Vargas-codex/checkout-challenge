@@ -44,6 +44,19 @@ describe('parseEnv', () => {
     );
   });
 
+  it.each(['//evil.example', '//evil.example/api', '/\\evil.example', '/\\/evil.example'])(
+    'rejects the protocol-relative URL %s',
+    (url) => {
+      expect(() => parseEnv({ VITE_API_BASE_URL: url })).toThrow('Invalid VITE_API_BASE_URL');
+    },
+  );
+
+  it('treats "/" as the site root', () => {
+    const { apiBaseUrl } = parseEnv({ VITE_API_BASE_URL: '/' });
+    expect(apiBaseUrl).toBe('');
+    expect(`${apiBaseUrl}/health`).toBe('/health');
+  });
+
   it('rejects other schemes', () => {
     expect(() => parseEnv({ VITE_API_BASE_URL: 'ftp://x' })).toThrow('Invalid VITE_API_BASE_URL');
   });
