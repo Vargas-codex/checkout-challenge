@@ -14,6 +14,7 @@ coverage/
 .env
 .env.*
 !.env.example
+.guard-terms
 
 # logs
 *.log
