@@ -6,6 +6,8 @@ const {
   checkPackage,
   checkScriptsConfig,
   checkRepo,
+  packageDirs,
+  workspaceGlobs,
   main,
 } = require('../check-coverage-thresholds.cjs');
 
@@ -28,7 +30,11 @@ function addConfig(dir, config) {
   write(path.join(dir, 'jest.config.cjs'), `module.exports = ${JSON.stringify(config)};`);
 }
 
-function makePkg(root, name, { config = cfg(), testCov = 'jest --coverage', group = 'apps' } = {}) {
+function makePkg(
+  root,
+  name,
+  { config = cfg(), testCov = 'jest --coverage --ci', group = 'apps' } = {},
+) {
   const dir = path.join(root, group, name);
   write(path.join(dir, 'package.json'), JSON.stringify({ name, scripts: { 'test:cov': testCov } }));
   if (config) addConfig(dir, config);
@@ -39,9 +45,14 @@ function makeRepo() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cov-'));
   write(
     path.join(root, 'package.json'),
-    JSON.stringify({ scripts: { 'test:scripts': 'jest --coverage' } }),
+    JSON.stringify({
+      scripts: { 'test:scripts': 'jest -c scripts/jest.config.cjs --coverage --ci' },
+    }),
   );
-  addConfig(path.join(root, 'scripts'), cfg({ collectCoverageFrom: ['<rootDir>/*.cjs'] }));
+  addConfig(
+    path.join(root, 'scripts'),
+    cfg({ collectCoverageFrom: ['<rootDir>/*.cjs', '!<rootDir>/jest.config.cjs'] }),
+  );
   return root;
 }
 
@@ -153,6 +164,119 @@ describe('check-coverage-thresholds', () => {
     const out = checkScriptsConfig(root).join('\n');
     expect(out).toMatch(/jest.config.cjs is missing/);
     expect(out).toMatch(/test:scripts/);
+  });
+
+  it('accepts the honest exclusions (types, tests, process entry points, env stub)', () => {
+    const root = makeRepo();
+    const collectCoverageFrom = [
+      'src/**/*.{ts,tsx}',
+      '!src/**/*.d.ts',
+      '!src/**/*.test.{ts,tsx}',
+      '!src/**/*.test.ts',
+      '!src/main.ts',
+      '!src/main.tsx',
+      '!src/lambda.ts',
+      '!src/config/env.ts',
+    ];
+    const dir = makePkg(root, 'web', { config: cfg({ collectCoverageFrom }) });
+    expect(checkPackage(dir)).toEqual([]);
+  });
+
+  it.each([
+    ['all of src negated', ['src/**/*.ts', '!src/**/*.ts']],
+    ['modules excluded', ['src/**/*.ts', '!src/**/*.module.ts']],
+    ['controllers excluded', ['src/**/*.ts', '!src/**/*.controller.ts']],
+    ['a narrowed include', ['src/**/*.ts', 'src/a.ts']],
+    ['only a narrowed include', ['src/domain/**/*.ts']],
+  ])('fails when collectCoverageFrom has %s', (_name, collectCoverageFrom) => {
+    const root = makeRepo();
+    const dir = makePkg(root, 'api', { config: cfg({ collectCoverageFrom }) });
+    expect(checkPackage(dir).join('\n')).toMatch(/collectCoverageFrom/);
+  });
+
+  it.each([
+    'jest --coverage --ci --config other.cjs',
+    'jest -c other.cjs --coverage --ci',
+    "jest --coverage --ci --coverageThreshold='{}'",
+    'jest --coverage --ci --collectCoverageFrom=src/a.ts',
+    'jest --coverage=false --ci',
+    'jest --coverage',
+  ])('fails when test:cov is "%s"', (testCov) => {
+    const root = makeRepo();
+    const dir = makePkg(root, 'api', { testCov });
+    expect(checkPackage(dir).join('\n')).toMatch(/test:cov must be exactly/);
+  });
+
+  it('accepts test:cov with --passWithNoTests', () => {
+    const root = makeRepo();
+    const dir = makePkg(root, 'api', { testCov: 'jest --coverage --ci --passWithNoTests' });
+    expect(checkPackage(dir)).toEqual([]);
+  });
+
+  it('checkScriptsConfig rejects extra exclusions and CLI overrides', () => {
+    const root = makeRepo();
+    addConfig(
+      path.join(root, 'scripts'),
+      cfg({ collectCoverageFrom: ['<rootDir>/*.cjs', '!<rootDir>/guard.cjs'] }),
+    );
+    write(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        scripts: {
+          'test:scripts': 'jest -c scripts/jest.config.cjs --coverage --ci --coverageThreshold={}',
+        },
+      }),
+    );
+    const out = checkScriptsConfig(root).join('\n');
+    expect(out).toMatch(/"!<rootDir>\/guard.cjs" is not allowed/);
+    expect(out).toMatch(/test:scripts must be exactly/);
+  });
+
+  describe('workspace discovery', () => {
+    const yaml = (root, text) => write(path.join(root, 'pnpm-workspace.yaml'), text);
+
+    it('reads globs from pnpm-workspace.yaml, including a plain infra entry', () => {
+      const root = makeRepo();
+      yaml(
+        root,
+        [
+          '# comment',
+          'packages:',
+          "  - 'apps/*'",
+          '  - "packages/*"',
+          '  - infra',
+          '  - tools/*',
+          'onlyBuiltDependencies:',
+          '  - sharp',
+        ].join('\n'),
+      );
+      expect(workspaceGlobs(root)).toEqual(['apps/*', 'packages/*', 'infra', 'tools/*']);
+      makePkg(root, 'api');
+      write(path.join(root, 'infra', 'package.json'), JSON.stringify({ name: 'infra' }));
+      expect(packageDirs(root).map((d) => path.basename(d))).toEqual(['api', 'infra']);
+      const out = checkRepo(root).join('\n');
+      expect(out).toMatch(/infra: jest.config.cjs is missing/);
+      expect(out).toMatch(/infra: package.json scripts.test:cov/);
+    });
+
+    it('a workspace entry without package.json is skipped', () => {
+      const root = makeRepo();
+      yaml(root, 'packages:\n  - infra\n');
+      fs.mkdirSync(path.join(root, 'infra'));
+      expect(checkRepo(root)).toEqual([]);
+    });
+
+    it('fails closed on an unsupported glob', () => {
+      const root = makeRepo();
+      yaml(root, 'packages:\n  - "apps/**"\n  - "*/x/*"\n');
+      const out = checkRepo(root).join('\n');
+      expect(out).toMatch(/"apps\/\*\*" is not supported/);
+      expect(out).toMatch(/"\*\/x\/\*" is not supported/);
+    });
+
+    it('defaults to apps/* and packages/* without a workspace file', () => {
+      expect(workspaceGlobs(makeRepo())).toEqual(['apps/*', 'packages/*']);
+    });
   });
 
   it('main returns 1 and writes to stderr on a bad repo', () => {

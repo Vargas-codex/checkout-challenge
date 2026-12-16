@@ -1,12 +1,32 @@
 'use strict';
-// Coverage-config gate (D-13): fails when a workspace package has no jest.config.cjs
-// or when any coverage threshold is missing or below MIN.
+// Coverage-config gate (D-13): fails when a workspace package has no jest.config.cjs,
+// when any coverage threshold is missing or below MIN, when collectCoverageFrom excludes
+// more than the honest entry points, or when the coverage script can override the config.
 const fs = require('node:fs');
 const path = require('node:path');
 
 const MIN = 80;
 const METRICS = ['statements', 'branches', 'functions', 'lines'];
 const BAD_CONFIGS = ['jest.config.ts', 'jest.config.js', 'jest.config.mjs', 'jest.config.json'];
+// The coverage script must be exactly this, so no CLI flag can override the checked config.
+const TEST_COV_RE = /^jest --coverage --ci(?: --passWithNoTests)?$/;
+const TEST_SCRIPTS = 'jest -c scripts/jest.config.cjs --coverage --ci';
+// Include globs: the whole src tree only.
+const INCLUDE_RE = /^src\/\*\*\/\*\.(?:ts|tsx|\{ts,tsx\})$/;
+// Exclusions allowed by CLAUDE.md: type declarations, tests and the process entry points.
+const ALLOWED_EXCLUDES = new Set([
+  '!src/**/*.d.ts',
+  '!src/**/*.test.ts',
+  '!src/**/*.test.tsx',
+  '!src/**/*.test.{ts,tsx}',
+  '!src/main.ts',
+  '!src/main.tsx',
+  '!src/lambda.ts',
+  '!src/config/env.ts',
+]);
+const SCRIPTS_INCLUDE = '<rootDir>/*.cjs';
+const SCRIPTS_EXCLUDES = new Set(['!<rootDir>/jest.config.cjs']);
+const DEFAULT_WORKSPACES = ['apps/*', 'packages/*'];
 
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -57,15 +77,20 @@ function checkPackage(dir) {
   const config = checkConfigFile(dir, failures);
   const pkgFile = path.join(dir, 'package.json');
   const pkg = fs.existsSync(pkgFile) ? readJson(pkgFile) : {};
-  const testCov = pkg.scripts && pkg.scripts['test:cov'];
-  if (typeof testCov !== 'string' || !testCov.includes('--coverage')) {
-    failures.push('package.json scripts.test:cov must contain --coverage');
+  const testCov = pkg.scripts?.['test:cov'];
+  if (typeof testCov !== 'string' || !TEST_COV_RE.test(testCov.trim())) {
+    failures.push('package.json scripts.test:cov must be exactly "jest --coverage --ci"');
   }
   if (!config) return failures;
   checkThresholds(config, failures);
   const from = config.collectCoverageFrom;
-  if (!Array.isArray(from) || !from.some((entry) => String(entry).startsWith('src/'))) {
-    failures.push('collectCoverageFrom must include at least one entry starting with src/');
+  if (!Array.isArray(from) || !from.some((entry) => INCLUDE_RE.test(String(entry)))) {
+    failures.push('collectCoverageFrom must include src/**/*.ts (or .tsx / .{ts,tsx})');
+  }
+  for (const entry of Array.isArray(from) ? from.map(String) : []) {
+    if (entry.startsWith('!') ? !ALLOWED_EXCLUDES.has(entry) : !INCLUDE_RE.test(entry)) {
+      failures.push(`collectCoverageFrom entry "${entry}" is not allowed`);
+    }
   }
   const ignores = config.coveragePathIgnorePatterns;
   if (Array.isArray(ignores) && ignores.some((entry) => String(entry).includes('src'))) {
@@ -80,35 +105,74 @@ function checkScriptsConfig(rootDir) {
   const config = checkConfigFile(dir, failures);
   const pkgFile = path.join(rootDir, 'package.json');
   const pkg = fs.existsSync(pkgFile) ? readJson(pkgFile) : {};
-  const testScripts = pkg.scripts && pkg.scripts['test:scripts'];
-  if (typeof testScripts !== 'string' || !testScripts.includes('--coverage')) {
-    failures.push('root package.json scripts.test:scripts must contain --coverage');
+  const testScripts = pkg.scripts?.['test:scripts'];
+  if (typeof testScripts !== 'string' || testScripts.trim() !== TEST_SCRIPTS) {
+    failures.push(`root package.json scripts.test:scripts must be exactly "${TEST_SCRIPTS}"`);
   }
   if (!config) return failures;
   checkThresholds(config, failures);
   const from = config.collectCoverageFrom;
-  if (!Array.isArray(from) || !from.some((entry) => String(entry).includes('*.cjs'))) {
-    failures.push('collectCoverageFrom must reference *.cjs');
+  if (!Array.isArray(from) || !from.includes(SCRIPTS_INCLUDE)) {
+    failures.push(`collectCoverageFrom must include ${SCRIPTS_INCLUDE} (*.cjs)`);
+  }
+  for (const entry of Array.isArray(from) ? from.map(String) : []) {
+    if (entry !== SCRIPTS_INCLUDE && !SCRIPTS_EXCLUDES.has(entry)) {
+      failures.push(`collectCoverageFrom entry "${entry}" is not allowed`);
+    }
   }
   return failures;
 }
 
-function packageDirs(rootDir) {
+// `packages:` globs from pnpm-workspace.yaml (the same list pnpm uses).
+function workspaceGlobs(rootDir) {
+  const file = path.join(rootDir, 'pnpm-workspace.yaml');
+  if (!fs.existsSync(file)) return DEFAULT_WORKSPACES;
+  const globs = [];
+  let inPackages = false;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    if (/^\S/.test(line)) {
+      inPackages = /^packages:\s*$/.test(line);
+      continue;
+    }
+    const match = inPackages ? /^\s+-\s+['"]?([^'"#\s]+)['"]?\s*$/.exec(line) : null;
+    if (match) globs.push(match[1]);
+  }
+  return globs;
+}
+
+function hasPackageJson(dir) {
+  return fs.existsSync(path.join(dir, 'package.json'));
+}
+
+function resolveWorkspaces(rootDir) {
   const dirs = [];
-  for (const group of ['apps', 'packages']) {
-    const base = path.join(rootDir, group);
-    if (!fs.existsSync(base)) continue;
-    for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
-      const dir = path.join(base, entry.name);
-      if (entry.isDirectory() && fs.existsSync(path.join(dir, 'package.json'))) dirs.push(dir);
+  const failures = [];
+  for (const glob of workspaceGlobs(rootDir)) {
+    if (glob.endsWith('/*') && !glob.slice(0, -2).includes('*')) {
+      const base = path.join(rootDir, glob.slice(0, -2));
+      if (!fs.existsSync(base)) continue;
+      for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+        const dir = path.join(base, entry.name);
+        if (entry.isDirectory() && hasPackageJson(dir)) dirs.push(dir);
+      }
+    } else if (glob.includes('*')) {
+      failures.push(`workspace glob "${glob}" is not supported by the coverage gate`);
+    } else if (hasPackageJson(path.join(rootDir, glob))) {
+      dirs.push(path.join(rootDir, glob));
     }
   }
-  return dirs;
+  return { dirs, failures };
+}
+
+function packageDirs(rootDir) {
+  return resolveWorkspaces(rootDir).dirs;
 }
 
 function checkRepo(rootDir) {
   const failures = checkScriptsConfig(rootDir).map((msg) => `scripts: ${msg}`);
-  for (const dir of packageDirs(rootDir)) {
+  const workspaces = resolveWorkspaces(rootDir);
+  for (const msg of workspaces.failures) failures.push(`pnpm-workspace.yaml: ${msg}`);
+  for (const dir of workspaces.dirs) {
     const rel = path.relative(rootDir, dir).split(path.sep).join('/');
     for (const msg of checkPackage(dir)) failures.push(`${rel}: ${msg}`);
   }
@@ -127,7 +191,15 @@ function main(argv, io) {
   return 0;
 }
 
-module.exports = { MIN, checkPackage, checkScriptsConfig, checkRepo, main };
+module.exports = {
+  MIN,
+  checkPackage,
+  checkScriptsConfig,
+  checkRepo,
+  packageDirs,
+  workspaceGlobs,
+  main,
+};
 
 /* istanbul ignore next */
 if (require.main === module) {
