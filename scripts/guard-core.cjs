@@ -250,6 +250,16 @@ function branchNamesFromUpdates(updates) {
   return [...names];
 }
 
+// Branch + PR per feature: main only changes through merged pull requests.
+const PROTECTED_REF = 'refs/heads/main';
+
+function checkPushTargets(updates, allowMain) {
+  if (allowMain) return [];
+  return updates
+    .filter((update) => update.remoteRef === PROTECTED_REF)
+    .map(() => ({ rule: 'PUSH_TO_MAIN', file: 'main', line: 0 }));
+}
+
 function parsePrePushStdin(text) {
   return branchNamesFromUpdates(parsePrePushUpdates(text));
 }
@@ -319,6 +329,7 @@ module.exports = {
   isZeroSha,
   parsePrePushUpdates,
   branchNamesFromUpdates,
+  checkPushTargets,
   parsePrePushStdin,
   addedLinesFromPatch,
   parseNameLog,

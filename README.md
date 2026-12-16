@@ -37,19 +37,20 @@ In local dev the SPA (Vite, `:5173`) calls the API under the same-origin `/api` 
 
 Un guard de Node sin dependencias (`scripts/guard.cjs`, reglas en `scripts/guard-core.cjs`) impide que términos prohibidos o secretos lleguen al historial. Corre en tres hooks de Husky y en CI:
 
-| Dónde        | Qué revisa                                                                                                |
-| ------------ | --------------------------------------------------------------------------------------------------------- |
-| `pre-commit` | Nombres y contenido de los archivos en staging (términos y patrones de secretos)                          |
-| `commit-msg` | El mensaje del commit                                                                                     |
-| `pre-push`   | Que el nombre de la rama siga `<type>/<slug>` y no contenga términos                                      |
-| CI `guard`   | Árbol versionado, `git log --all` (mensajes, autores, refs, líneas añadidas), rama y título/cuerpo del PR |
-| CI `quality` | El resultado del build en `dist/` tras compilar                                                           |
+| Dónde        | Qué revisa                                                                                                                                                            |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pre-commit` | Nombres y contenido de los archivos en staging (términos y patrones de secretos)                                                                                      |
+| `commit-msg` | El mensaje del commit                                                                                                                                                 |
+| `pre-push`   | Rechaza el push directo a `main`; nombre de rama `<type>/<slug>` sin términos; mensajes, autores, nombres de archivo y líneas añadidas de los commits que se publican |
+| CI `guard`   | Árbol versionado, `git log --all` (mensajes, autores, refs, líneas añadidas), rama y título/cuerpo del PR                                                             |
+| CI `quality` | El resultado del build en `dist/` tras compilar                                                                                                                       |
 
 Los términos prohibidos nunca viven en archivos versionados: salen del secreto de Actions `FORBIDDEN_TERMS` o del archivo local `.guard-terms` (ignorado por git), un término por línea y `#` para comentarios. La salida del guard nunca imprime el texto encontrado, solo la regla, la ruta (con los términos tapados) y la línea.
 
 - Sin `.guard-terms` ni variable, el guard local avisa y sigue aplicando las reglas de secretos.
 - En CI, si falta el secreto el job falla, así que los PR de forks o de Dependabot fallan a propósito.
 - Ramas: `<type>/<slug>` con type en `feat|fix|docs|chore|refactor|test|ci|build|perf|style|revert` (o `main`).
+- `main` solo cambia por PR: el `pre-push` rechaza cualquier push cuyo destino sea `refs/heads/main`. Escape explícito y puntual: `GUARD_ALLOW_PUSH_MAIN=1 git push ...`.
 - Ejecución manual: `node scripts/guard.cjs tree`, `node scripts/guard.cjs history`, `node scripts/guard.cjs dist`.
 
 ## CI y protección de rama
@@ -75,3 +76,5 @@ Con `protection.json`:
   "allow_deletions": false
 }
 ```
+
+Con esta configuración el dueño del repo todavía puede empujar directo a `main` desde GitHub; localmente lo impide el `pre-push`. Para exigir PR también en el servidor (pendiente de decisión del dueño del repo) bastaría con `"enforce_admins": true` y `"required_pull_request_reviews": { "required_approving_review_count": 0 }`.

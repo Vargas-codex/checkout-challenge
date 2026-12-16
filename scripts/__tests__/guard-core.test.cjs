@@ -274,6 +274,28 @@ describe('parsePrePushStdin', () => {
   });
 });
 
+describe('checkPushTargets', () => {
+  const update = (remoteRef) => ({
+    localRef: 'refs/heads/x',
+    localSha: sha40,
+    remoteRef,
+    remoteSha: sha40,
+  });
+
+  test('flags a push whose remote ref is main unless explicitly allowed', () => {
+    const updates = [
+      update('refs/heads/main'),
+      update('refs/heads/feat/a'),
+      update('refs/heads/mainline'),
+    ];
+    expect(core.checkPushTargets(updates, false)).toEqual([
+      { rule: 'PUSH_TO_MAIN', file: 'main', line: 0 },
+    ]);
+    expect(core.checkPushTargets(updates, true)).toEqual([]);
+    expect(core.checkPushTargets([update('refs/heads/feat/a')], false)).toEqual([]);
+  });
+});
+
 describe('addedLinesFromPatch', () => {
   test('tracks the current file and ignores removals and deleted files', () => {
     const patch = [

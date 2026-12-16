@@ -182,6 +182,20 @@ describe('run: branch', () => {
     expect(exec(['branch', '--stdin'], { stdin: del }).code).toBe(0);
   });
 
+  test('--stdin rejects a direct push to main unless GUARD_ALLOW_PUSH_MAIN=1', () => {
+    const zero = '0'.repeat(40);
+    const toMain = `refs/heads/main ${sha40} refs/heads/main ${zero}\n`;
+    const r = exec(['branch', '--stdin'], { stdin: toMain });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('PUSH_TO_MAIN main');
+    const fromFeature = `refs/heads/feat/a ${sha40} refs/heads/main ${zero}\n`;
+    expect(exec(['branch', '--stdin'], { stdin: fromFeature }).code).toBe(1);
+    const allowed = { stdin: toMain, env: { GUARD_ALLOW_PUSH_MAIN: '1' } };
+    expect(exec(['branch', '--stdin'], allowed).code).toBe(0);
+    const notOne = { stdin: toMain, env: { GUARD_ALLOW_PUSH_MAIN: 'true' } };
+    expect(exec(['branch', '--stdin'], notOne).code).toBe(1);
+  });
+
   describe('--stdin also scans the content being pushed', () => {
     const zero = '0'.repeat(40);
     const local = 'cd'.repeat(20);

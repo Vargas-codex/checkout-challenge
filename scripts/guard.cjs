@@ -193,10 +193,12 @@ function pushRevs(update, ctx) {
   return [update.localSha, '--not', '--remotes'];
 }
 
-// pre-push: branch names plus the content of every commit being published.
+// pre-push: no direct push to main, branch names, and the content of every commit published.
+// GUARD_ALLOW_PUSH_MAIN=1 is the explicit, one-off escape hatch for the main check.
 function scanPush(ctx) {
   const updates = core.parsePrePushUpdates(readStdin(ctx.stdin));
-  const hits = scanBranches(core.branchNamesFromUpdates(updates), ctx);
+  const hits = core.checkPushTargets(updates, ctx.env.GUARD_ALLOW_PUSH_MAIN === '1');
+  hits.push(...scanBranches(core.branchNamesFromUpdates(updates), ctx));
   for (const update of updates) hits.push(...scanCommits(ctx, pushRevs(update, ctx)));
   return hits;
 }
