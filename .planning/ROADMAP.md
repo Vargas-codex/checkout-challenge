@@ -47,7 +47,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 01-03-PLAN.md — scaffold Nest 12 + Jest, kernel Result/AsyncResult, Money/Email/Quantity y reglas de capas (feat/api-scaffold)
+- [x] 01-03-PLAN.md — scaffold Nest 12 + Jest, kernel Result/AsyncResult, Money/Email/Quantity y reglas de capas (feat/api-scaffold)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -174,7 +174,7 @@ Las fases se ejecutan en orden numérico: 1 → 2 → 3 → 4 → 5 → 6 → 7 
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Fundaciones, CI y contratos | 2/5 | In Progress|  |
+| 1. Fundaciones, CI y contratos | 3/5 | In Progress|  |
 | 2. Núcleo de la API y adaptadores DynamoDB | 0/TBD | Not started | - |
 | 3. Capa HTTP, Swagger y primer deploy de la API | 0/TBD | Not started | - |
 | 4. Pasarela de pagos, webhook y ruta de sondeo en servidor | 0/TBD | Not started | - |
