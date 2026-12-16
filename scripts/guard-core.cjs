@@ -86,6 +86,8 @@ const ALLOWLIST = [
   { path: '.env.example', rules: ['KEY_PUBLIC_PRIVATE', 'KEY_EVENTS_INTEGRITY'] },
   // The lockfile holds integrity hashes.
   { path: 'pnpm-lock.yaml', rules: ['HEX_LONG'] },
+  // Workflow actions are pinned to full 40-char commit shas (required by the CI policy).
+  { path: '.github/workflows/ci.yml', rules: ['HEX_LONG'] },
 ];
 
 function normalizePath(file) {

@@ -1,0 +1,284 @@
+'use strict';
+// Guard CLI (D-08). Wires argv, git, fs and streams to guard-core; the rules live there.
+// Exit codes: 0 ok, 1 violation, 2 configuration or runtime error.
+
+const nodeFs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const core = require('./guard-core.cjs');
+
+const DIST_EXTENSIONS = new Set([
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.css',
+  '.html',
+  '.map',
+  '.json',
+  '.txt',
+  '.svg',
+]);
+const COMMIT_MARK = '@@COMMIT@@';
+const MODES = ['staged', 'commit-msg', 'branch', 'tree', 'history', 'dist', 'ci'];
+
+function defaultGit(cwd) {
+  return (args) => {
+    const res = spawnSync('git', args, { cwd, maxBuffer: 1 << 30 });
+    if (res.error || res.status !== 0) throw new Error(`git ${args[0]} failed`);
+    return res.stdout;
+  };
+}
+
+function text(value) {
+  return Buffer.from(value === undefined || value === null ? '' : value).toString('utf8');
+}
+
+function scanBuffer(buf, file, ctx, mode) {
+  if (core.isBinary(buf)) return [];
+  return core.scanText(buf.toString('utf8'), file, { termRules: ctx.termRules, mode });
+}
+
+function scanName(name, ctx, mode) {
+  return core.scanText(name, '(name)', { termRules: ctx.termRules, mode, label: name });
+}
+
+function scanStaged(ctx) {
+  const names = text(ctx.git(['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR']))
+    .split('\0')
+    .filter(Boolean);
+  const hits = [];
+  for (const name of names) {
+    hits.push(...scanName(name, ctx, 'staged'));
+    hits.push(...scanBuffer(Buffer.from(ctx.git(['show', `:${name}`])), name, ctx, 'staged'));
+  }
+  return hits;
+}
+
+function scanCommitMsg(file, ctx) {
+  const raw = text(ctx.fs.readFileSync(file, 'utf8'));
+  const body = raw
+    .split(/\r?\n/)
+    .filter((line) => !line.startsWith('#'))
+    .join('\n');
+  return core.scanText(body, 'commit-message', { termRules: ctx.termRules, mode: 'text' });
+}
+
+function scanBranches(names, ctx) {
+  return names.flatMap((name) => core.checkBranchName(name, ctx.termRules));
+}
+
+function scanTree(ctx) {
+  const files = text(ctx.git(['ls-files', '-z']))
+    .split('\0')
+    .filter(Boolean);
+  const hits = [];
+  for (const file of files) {
+    if (file.split('/').includes('node_modules')) continue;
+    hits.push(...scanName(file, ctx, 'tree'));
+    let buf;
+    try {
+      buf = ctx.fs.readFileSync(path.join(ctx.cwd, file));
+    } catch {
+      continue;
+    }
+    hits.push(...scanBuffer(buf, file, ctx, 'tree'));
+  }
+  return hits;
+}
+
+function scanHistory(ctx) {
+  const hits = [];
+  const meta = text(ctx.git(['log', '--all', '--format=%x01%h%x02%an <%ae>%x02%cn <%ce>%x02%B']));
+  for (const chunk of meta.split('\x01').filter(Boolean)) {
+    const [sha, author, committer, body] = chunk.split('\x02');
+    const message = [author, committer, body].join('\n');
+    hits.push(
+      ...core.scanText(message, 'commit', { termRules: ctx.termRules, mode: 'text', label: sha }),
+    );
+  }
+  const refs = text(ctx.git(['for-each-ref', '--format=%(refname)']))
+    .split(/\r?\n/)
+    .filter(Boolean);
+  refs.forEach((ref, i) => {
+    hits.push(
+      ...core.scanText(ref, 'ref', { termRules: ctx.termRules, mode: 'text', label: `ref#${i}` }),
+    );
+  });
+  const patch = text(
+    ctx.git(['log', '--all', '-p', '-U0', '--no-color', `--format=${COMMIT_MARK}%h`]),
+  );
+  for (const chunk of patch.split(COMMIT_MARK).filter(Boolean)) {
+    const newline = chunk.indexOf('\n');
+    const sha = (newline === -1 ? chunk : chunk.slice(0, newline)).trim();
+    const added = core.addedLinesFromPatch(newline === -1 ? '' : chunk.slice(newline + 1));
+    const files = new Set();
+    for (const { file, text: line } of added) {
+      files.add(file);
+      hits.push(
+        ...core.scanText(line, file, { termRules: ctx.termRules, mode: 'history', label: sha }),
+      );
+    }
+    for (const file of files) {
+      hits.push(
+        ...core.scanText(file, '(name)', { termRules: ctx.termRules, mode: 'history', label: sha }),
+      );
+    }
+  }
+  return hits;
+}
+
+function walk(dir, ctx, out) {
+  for (const entry of ctx.fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, ctx, out);
+    else if (DIST_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) out.push(full);
+  }
+}
+
+function defaultDistDirs(ctx) {
+  const appsDir = path.join(ctx.cwd, 'apps');
+  if (!ctx.fs.existsSync(appsDir)) return [];
+  return ctx.fs
+    .readdirSync(appsDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => path.join(appsDir, e.name, 'dist'))
+    .filter((dir) => ctx.fs.existsSync(dir));
+}
+
+function scanDist(dirsArg, ctx) {
+  let dirs = dirsArg.map((d) => path.resolve(ctx.cwd, d));
+  if (dirs.length === 0) {
+    dirs = defaultDistDirs(ctx);
+    if (dirs.length === 0) {
+      ctx.stdout.write('guard: no dist directories\n');
+      return [];
+    }
+  } else {
+    const missing = dirs.find((d) => !ctx.fs.existsSync(d));
+    if (missing) throw new Error('dist directory not found');
+  }
+  const files = [];
+  for (const dir of dirs) walk(dir, ctx, files);
+  const hits = [];
+  for (const file of files) {
+    const rel = path.relative(ctx.cwd, file).split(path.sep).join('/');
+    hits.push(...scanBuffer(ctx.fs.readFileSync(file), rel, ctx, 'dist'));
+  }
+  return hits;
+}
+
+function scanCi(ctx) {
+  const env = ctx.env;
+  const hits = [...scanTree(ctx), ...scanHistory(ctx)];
+  if (env.GUARD_HEAD_REF) hits.push(...scanBranches([env.GUARD_HEAD_REF], ctx));
+  for (const [label, value] of [
+    ['pr-title', env.GUARD_PR_TITLE],
+    ['pr-body', env.GUARD_PR_BODY],
+  ]) {
+    if (value)
+      hits.push(...core.scanText(value, label, { termRules: ctx.termRules, mode: 'text' }));
+  }
+  return hits;
+}
+
+function readStdin(stdin) {
+  if (typeof stdin === 'function') return stdin();
+  return stdin || '';
+}
+
+function dispatch(mode, rest, flags, ctx) {
+  switch (mode) {
+    case 'staged':
+      return scanStaged(ctx);
+    case 'commit-msg':
+      return scanCommitMsg(rest[0], ctx);
+    case 'branch': {
+      if (flags.has('--stdin')) {
+        return scanBranches(core.parsePrePushStdin(readStdin(ctx.stdin)), ctx);
+      }
+      const name = rest[0] || text(ctx.git(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+      return scanBranches([name], ctx);
+    }
+    case 'tree':
+      return scanTree(ctx);
+    case 'history':
+      return scanHistory(ctx);
+    case 'dist':
+      return scanDist(rest, ctx);
+    default:
+      return scanCi(ctx);
+  }
+}
+
+function run(argv, opts = {}) {
+  const env = opts.env || {};
+  const cwd = opts.cwd || process.cwd();
+  const stdout = opts.stdout || process.stdout;
+  const stderr = opts.stderr || process.stderr;
+  const flags = new Set(argv.filter((a) => a.startsWith('--')));
+  const [mode, ...rest] = argv.filter((a) => !a.startsWith('--'));
+
+  if (!MODES.includes(mode)) {
+    stderr.write(`guard: usage: guard.cjs <${MODES.join('|')}> [--require-terms] [--quiet]\n`);
+    return 2;
+  }
+
+  const fsImpl = opts.fs || nodeFs;
+  const loaded = core.loadTerms({
+    env,
+    cwd,
+    readFile: (file) => fsImpl.readFileSync(file, 'utf8'),
+  });
+  if (env.GITHUB_ACTIONS === 'true') {
+    for (const line of core.maskCommands(loaded.terms)) stdout.write(`${line}\n`);
+  }
+  if (loaded.source === 'none') {
+    if (flags.has('--require-terms')) {
+      stderr.write('guard: FORBIDDEN_TERMS not configured\n');
+      return 2;
+    }
+    stderr.write('guard: warning: no forbidden terms configured, running secret rules only\n');
+  }
+
+  const ctx = {
+    env,
+    cwd,
+    fs: fsImpl,
+    stdout,
+    stdin: opts.stdin,
+    git: opts.git || defaultGit(cwd),
+    termRules: core.buildTermRules(loaded.terms),
+  };
+
+  let hits;
+  try {
+    hits = dispatch(mode, rest, flags, ctx);
+  } catch (err) {
+    stderr.write(`guard: error: ${err.message}\n`);
+    return 2;
+  }
+
+  if (hits.length > 0) {
+    for (const hit of hits) stderr.write(`${core.formatHit(hit, ctx.termRules)}\n`);
+    stderr.write(`guard: ${hits.length} violation(s)\n`);
+    return 1;
+  }
+  if (!flags.has('--quiet')) stdout.write(`guard: OK (${mode})\n`);
+  return 0;
+}
+
+module.exports = { run };
+
+if (require.main === module) {
+  process.exitCode = run(process.argv.slice(2), {
+    env: process.env,
+    cwd: process.cwd(),
+    stdin: () => {
+      try {
+        return nodeFs.readFileSync(0, 'utf8');
+      } catch {
+        return '';
+      }
+    },
+  });
+}

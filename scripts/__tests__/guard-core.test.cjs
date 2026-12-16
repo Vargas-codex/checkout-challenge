@@ -129,6 +129,8 @@ describe('scanText secret rules', () => {
     expect(ids(scan(pubKey, 'other/.env.example'))).toContain('KEY_PUBLIC_PRIVATE');
     expect(ids(scan(awsKey, '.env.example'))).toEqual(['AWS_ACCESS_KEY']);
     expect(scan(hex64, 'pnpm-lock.yaml')).toEqual([]);
+    expect(scan(`uses: a/b@${sha40}`, '.github/workflows/ci.yml')).toEqual([]);
+    expect(ids(scan(`uses: a/b@${sha40}`, '.github/workflows/other.yml'))).toEqual(['HEX_LONG']);
     expect(scan(pubKey, '.\\.env.example')).toEqual([]);
     expect(ids(scan(pubKey, 'pnpm-lock.yaml'))).toContain('KEY_PUBLIC_PRIVATE');
   });
