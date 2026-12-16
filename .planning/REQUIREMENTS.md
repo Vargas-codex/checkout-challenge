@@ -12,7 +12,7 @@ Requisitos de la entrega. Cada uno se asigna a exactamente una fase del roadmap.
 - [ ] **FND-01**: El repo usa Node 24 (`engines`, `.nvmrc`, CI y runtime de Lambda alineados)
 - [x] **FND-02**: CI en GitHub Actions corre lint, typecheck, test con cobertura y build en cada PR, y falla si cualquier métrica (statements/branches/functions/lines) baja de 80% en `apps/web` o `apps/api`
 - [x] **FND-03**: Jest (con `@swc/jest`) configurado en web (jsdom) y api (node), cada uno con al menos un test real pasando desde el primer PR
-- [ ] **FND-04**: `packages/contracts` expone esquemas Zod compartidos (requests, responses, enum de estados, códigos de error, sobre de error, esquema de entrega) consumidos por web y api
+- [x] **FND-04**: `packages/contracts` expone esquemas Zod compartidos (requests, responses, enum de estados, códigos de error, sobre de error, esquema de entrega) consumidos por web y api
 - [x] **FND-05**: Tipo `Result`/`AsyncResult` propio (ok/err, map, flatMap, match) y value objects `Money`, `Email`, `Quantity` con tests
 - [x] **FND-06**: Reglas de ESLint que impiden que `domain` importe Nest, AWS, Zod o `contracts`, y que `application` importe `infrastructure`
 - [x] **FND-07**: El guard de nombre de marca y secretos cubre pre-commit, commit-msg, nombres de rama y CI (árbol y `git log`), y CI busca patrones de secretos en `dist/`
@@ -133,7 +133,7 @@ Diferidos. Se documentan pero no entran al roadmap actual.
 | FND-01 | Phase 1 | Pending |
 | FND-02 | Phase 1 | Complete |
 | FND-03 | Phase 1 | Complete |
-| FND-04 | Phase 1 | Pending |
+| FND-04 | Phase 1 | Complete |
 | FND-05 | Phase 1 | Complete |
 | FND-06 | Phase 1 | Complete |
 | FND-07 | Phase 1 | Complete |

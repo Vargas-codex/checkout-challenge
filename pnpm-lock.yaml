@@ -53,6 +53,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@checkout/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@nestjs/common':
         specifier: 12.7.0
         version: 12.7.0(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -99,6 +102,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@checkout/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@reduxjs/toolkit':
         specifier: 2.16.0
         version: 2.16.0(@types/react@19.3.4)(react-redux@9.3.1(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1))(react@19.3.1)
@@ -154,6 +160,25 @@ importers:
       vite:
         specifier: 8.4.4
         version: 8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
+
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@swc/core':
+        specifier: 1.16.31
+        version: 1.16.31
+      '@swc/jest':
+        specifier: 0.2.39
+        version: 0.2.39(@swc/core@1.16.31)
+      '@types/jest':
+        specifier: 30.0.0
+        version: 30.0.0
+      jest:
+        specifier: 30.5.2
+        version: 30.5.2(@types/node@24.19.5)
 
 packages:
 
