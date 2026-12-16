@@ -39,7 +39,7 @@ SPA mobile-first de checkout con tarjeta contra una pasarela de pagos sandbox, c
 Plans:
 **Wave 1**
 
-- [ ] 01-01-PLAN.md — toolchain Node 24, checker de umbrales de cobertura y CI `quality` (feat/toolchain-ci)
+- [x] 01-01-PLAN.md — toolchain Node 24, checker de umbrales de cobertura y CI `quality` (feat/toolchain-ci)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -174,7 +174,7 @@ Las fases se ejecutan en orden numérico: 1 → 2 → 3 → 4 → 5 → 6 → 7 
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Fundaciones, CI y contratos | 0/5 | Planned | - |
+| 1. Fundaciones, CI y contratos | 1/5 | In Progress|  |
 | 2. Núcleo de la API y adaptadores DynamoDB | 0/TBD | Not started | - |
 | 3. Capa HTTP, Swagger y primer deploy de la API | 0/TBD | Not started | - |
 | 4. Pasarela de pagos, webhook y ruta de sondeo en servidor | 0/TBD | Not started | - |
