@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import {
   AmountInCentsSchema,
+  CARD_NUMBER_MESSAGE,
   CurrencySchema,
+  hasNoCardNumber,
   IdSchema,
   IsoDateTimeSchema,
   MAX_UNITS_PER_ORDER,
@@ -13,10 +15,21 @@ import { TransactionStatusSchema } from './transaction-status.js';
 export const CardBrandSchema = z.enum(['VISA', 'MASTERCARD']);
 export type CardBrand = z.infer<typeof CardBrandSchema>;
 
+/**
+ * Opaque token from the payment provider's tokenizer: letters, digits, `_` and `-`, with no
+ * run of digits shaped like a card number, so a raw PAN sent by mistake is rejected here.
+ */
+export const CardTokenSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[A-Za-z0-9_-]+$/)
+  .refine(hasNoCardNumber, { message: CARD_NUMBER_MESSAGE });
+
 /** Strict on purpose: PAN, CVC and expiry never reach the backend. */
 export const CardTokenInputSchema = z
   .object({
-    token: z.string().min(1).max(200),
+    token: CardTokenSchema,
     brand: CardBrandSchema,
     last4: z.string().regex(/^\d{4}$/),
   })

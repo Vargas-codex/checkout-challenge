@@ -1,5 +1,8 @@
 import {
+  CARD_NUMBER_MESSAGE,
   CardTokenInputSchema,
+  CardTokenSchema,
+  containsCardNumber,
   CreateTransactionRequestSchema,
   CustomerInputSchema,
   CustomerResponseSchema,
@@ -83,6 +86,77 @@ describe('card token', () => {
   });
   it('rejects last4 with 3 digits', () => {
     expect(CardTokenInputSchema.safeParse({ ...card, last4: '424' }).success).toBe(false);
+  });
+
+  // Built at runtime so no PAN-shaped literal sits in the tree.
+  const pan16 = '4242'.repeat(4);
+  const pan13 = '4'.repeat(13);
+  const pan19 = '5'.repeat(19);
+  const groups = (sep: string) => ['4111', '1111', '1111', '1111'].join(sep);
+
+  it.each([
+    ['provider-style token', ['tok', 'stagtest', '5113', 'Ab9Cd8Ef7'].join('_')],
+    ['token with dashes', 'tok-test-abc-123'],
+    ['12-digit run', `tok_${'1'.repeat(12)}_x`],
+    ['short numeric token', '123456'],
+  ])('accepts a %s', (_name, token) => {
+    expect(CardTokenSchema.safeParse(token).success).toBe(true);
+  });
+
+  it.each([
+    ['16-digit PAN', pan16],
+    ['13-digit PAN', pan13],
+    ['19-digit PAN', pan19],
+    ['PAN with dashes', groups('-')],
+    ['PAN inside a token', `tok_${pan16}_x`],
+    ['PAN with spaces', groups(' ')],
+    ['other symbols', 'tok.abc'],
+    ['empty', ''],
+  ])('rejects a token that is a %s', (_name, token) => {
+    expect(CardTokenSchema.safeParse(token).success).toBe(false);
+  });
+
+  it('reports the card-number message and is enforced through the input schema', () => {
+    const r = CardTokenInputSchema.safeParse({ ...card, token: pan16 });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.message)).toContain(CARD_NUMBER_MESSAGE);
+  });
+
+  it('containsCardNumber detects 13+ digit runs with single separators only', () => {
+    expect(containsCardNumber(pan16)).toBe(true);
+    expect(containsCardNumber(`${groups(' ')}-1`)).toBe(true);
+    expect(containsCardNumber('1'.repeat(12))).toBe(false);
+    expect(containsCardNumber(groups('  '))).toBe(false);
+    expect(containsCardNumber('Calle 10 # 5-20')).toBe(false);
+  });
+});
+
+describe('free text never carries a card number', () => {
+  const pan = '4111'.repeat(4);
+  it.each([
+    ['customer fullName', () => CustomerInputSchema.safeParse({ ...customer, fullName: pan })],
+    [
+      'delivery addressLine1',
+      () => DeliveryInputSchema.safeParse({ ...delivery, addressLine1: `Calle ${pan}` }),
+    ],
+    [
+      'delivery addressLine2',
+      () => DeliveryInputSchema.safeParse({ ...delivery, addressLine2: pan }),
+    ],
+    ['delivery department', () => DeliveryInputSchema.safeParse({ ...delivery, department: pan })],
+    ['delivery city', () => DeliveryInputSchema.safeParse({ ...delivery, city: pan })],
+    [
+      'delivery recipientName',
+      () => DeliveryInputSchema.safeParse({ ...delivery, recipientName: pan }),
+    ],
+  ])('rejects a PAN in %s', (_name, parse) => {
+    expect(parse().success).toBe(false);
+  });
+
+  it('accepts an addressLine2 without card digits', () => {
+    expect(DeliveryInputSchema.safeParse({ ...delivery, addressLine2: 'Apto 301' }).success).toBe(
+      true,
+    );
   });
 });
 

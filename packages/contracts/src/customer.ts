@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { IdSchema } from './common.js';
+import { freeText, IdSchema } from './common.js';
 
 export const PhoneSchema = z.string().regex(/^\+?\d{7,15}$/);
 
@@ -9,7 +9,7 @@ export type DocumentType = z.infer<typeof DocumentTypeSchema>;
 export const CustomerInputSchema = z
   .object({
     email: z.email().max(254),
-    fullName: z.string().trim().min(2).max(120),
+    fullName: freeText(2, 120),
     phone: PhoneSchema,
     documentType: DocumentTypeSchema,
     documentNumber: z.string().regex(/^[A-Za-z0-9]{5,20}$/),
