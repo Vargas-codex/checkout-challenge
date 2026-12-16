@@ -1,0 +1,237 @@
+'use strict';
+const core = require('../guard-core.cjs');
+
+// Synthetic term and secret-shaped fixtures are built at runtime so the tracked tree
+// never contains one (the guard scans its own repo).
+const TERM = ['qzx', 'guard', 'proof'].join('');
+const rules = core.buildTermRules([TERM]);
+const pubKey = 'pu' + 'b_' + 'stagtest_' + 'a1'.repeat(10);
+const prvKey = 'pr' + 'v_' + 'prodenv_' + 'b2'.repeat(10);
+const eventsKey = 'stagtest' + '_' + 'events' + '_' + 'c3'.repeat(8);
+const integrityKey = 'stagtest' + '_' + 'integrity' + '_' + 'd4'.repeat(8);
+const awsKey = 'AK' + 'IA' + 'ABCDEFGHIJKLMNOP';
+const pemLine = '-----BEGIN ' + 'RSA PRIV' + 'ATE KEY-----';
+const sha40 = 'ab'.repeat(20);
+const hex32 = 'cd'.repeat(16);
+const hex64 = 'ef'.repeat(32);
+
+const ids = (hits) => hits.map((h) => h.rule);
+
+describe('parseTerms', () => {
+  test('handles CRLF, comments, commas and case-insensitive duplicates', () => {
+    const text = `# comment\r\nAlpha Beta\r\n\r\nalpha beta, Gamma\n  delta  \n`;
+    expect(core.parseTerms(text)).toEqual(['Alpha Beta', 'Gamma', 'delta']);
+  });
+
+  test('returns an empty list for empty input', () => {
+    expect(core.parseTerms('')).toEqual([]);
+    expect(core.parseTerms(undefined)).toEqual([]);
+  });
+});
+
+describe('loadTerms', () => {
+  const readFile = () => 'from-file\n';
+
+  test('env wins over file', () => {
+    const r = core.loadTerms({ env: { FORBIDDEN_TERMS: 'one\ntwo' }, readFile, cwd: '.' });
+    expect(r).toEqual({ terms: ['one', 'two'], source: 'env' });
+  });
+
+  test('falls back to the file, then to none', () => {
+    expect(core.loadTerms({ env: {}, readFile, cwd: '.' })).toEqual({
+      terms: ['from-file'],
+      source: 'file',
+    });
+    const boom = () => {
+      throw new Error('ENOENT');
+    };
+    expect(core.loadTerms({ env: { FORBIDDEN_TERMS: '  ' }, readFile: boom, cwd: '.' })).toEqual({
+      terms: [],
+      source: 'none',
+    });
+    expect(core.loadTerms({ readFile: () => undefined, cwd: '.' }).source).toBe('none');
+  });
+});
+
+describe('buildTermRules', () => {
+  test('matches case-insensitively with flexible separators', () => {
+    const r = core.buildTermRules(['foo bar']);
+    for (const s of ['FOO BAR', 'foo-bar', 'foo_bar', 'foo.bar', 'foobar']) {
+      expect(r[0].re.test(s)).toBe(true);
+    }
+    expect(r[0].id).toBe('TERM#0');
+  });
+
+  test('escapes metacharacters and skips terms without word parts', () => {
+    const r = core.buildTermRules(['a+b', '...', 'c']);
+    expect(r.map((x) => x.id)).toEqual(['TERM#0', 'TERM#2']);
+    expect(r[0].re.test('a+b')).toBe(true);
+    expect(r[0].re.test('aab')).toBe(false);
+  });
+
+  test('a bracket-obfuscated spelling does not match', () => {
+    const obfuscated = TERM.slice(0, 3) + '[' + TERM[3] + ']' + TERM.slice(4);
+    expect(rules[0].re.test(obfuscated)).toBe(false);
+    expect(core.scanText(obfuscated, 'a.txt', { termRules: rules })).toEqual([]);
+  });
+});
+
+describe('scanText secret rules', () => {
+  const scan = (text, file = 'src/a.ts', mode = 'tree') =>
+    core.scanText(text, file, { termRules: [], mode });
+
+  test('KEY_PUBLIC_PRIVATE positive and negative', () => {
+    expect(ids(scan(`k=${pubKey}`))).toContain('KEY_PUBLIC_PRIVATE');
+    expect(ids(scan(`k=${prvKey}`))).toContain('KEY_PUBLIC_PRIVATE');
+    expect(scan('k=pu' + 'b_stagtest_xxx')).toEqual([]);
+    expect(scan('k=pu' + 'b_stagtest_' + 'a'.repeat(20))).toEqual([]);
+  });
+
+  test('KEY_EVENTS_INTEGRITY positive and negative', () => {
+    expect(ids(scan(eventsKey))).toContain('KEY_EVENTS_INTEGRITY');
+    expect(ids(scan(integrityKey))).toContain('KEY_EVENTS_INTEGRITY');
+    expect(scan('stagtest' + '_events_xxx')).toEqual([]);
+  });
+
+  test('AWS_ACCESS_KEY positive and negative', () => {
+    expect(ids(scan(awsKey))).toEqual(['AWS_ACCESS_KEY']);
+    expect(scan('AK' + 'IA' + 'SHORT')).toEqual([]);
+  });
+
+  test('PRIVATE_KEY_BLOCK positive and negative', () => {
+    expect(ids(scan(pemLine))).toEqual(['PRIVATE_KEY_BLOCK']);
+    expect(scan('-----BEGIN CERTIFICATE-----')).toEqual([]);
+  });
+
+  test('HEX_LONG: 32 in tree, 40 in dist', () => {
+    expect(ids(scan(hex32))).toEqual(['HEX_LONG']);
+    expect(scan(hex32, 'apps/web/dist/a.js', 'dist')).toEqual([]);
+    expect(ids(scan(sha40, 'apps/web/dist/a.js', 'dist'))).toEqual(['HEX_LONG']);
+    expect(scan('abc123')).toEqual([]);
+  });
+
+  test('git SHA exemption applies to markdown and commit text only', () => {
+    expect(scan(sha40, '.planning/phases/x/01-01-SUMMARY.md')).toEqual([]);
+    expect(scan(sha40, 'docs/a.md')).toEqual([]);
+    expect(scan(sha40, 'message', 'text')).toEqual([]);
+    expect(ids(scan(sha40, 'src/a.ts'))).toEqual(['HEX_LONG']);
+    expect(ids(scan(hex32, 'docs/a.md'))).toEqual(['HEX_LONG']);
+    expect(ids(scan(hex64, 'docs/a.md'))).toEqual(['HEX_LONG']);
+    expect(ids(scan(sha40.toUpperCase(), 'docs/a.md'))).toEqual(['HEX_LONG']);
+    expect(scan(sha40, 'src/a.ts', 'tree')).not.toEqual([]);
+    expect(
+      core.scanText(sha40, 'src/a.ts', { termRules: [], mode: 'tree', gitShaExempt: true }),
+    ).toEqual([]);
+  });
+
+  test('allowlist is by exact path and rule', () => {
+    expect(scan(pubKey, '.env.example')).toEqual([]);
+    expect(ids(scan(pubKey, 'other/.env.example'))).toContain('KEY_PUBLIC_PRIVATE');
+    expect(ids(scan(awsKey, '.env.example'))).toEqual(['AWS_ACCESS_KEY']);
+    expect(scan(hex64, 'pnpm-lock.yaml')).toEqual([]);
+    expect(scan(`uses: a/b@${sha40}`, '.github/workflows/ci.yml')).toEqual([]);
+    expect(ids(scan(`uses: a/b@${sha40}`, '.github/workflows/other.yml'))).toEqual(['HEX_LONG']);
+    expect(scan(pubKey, '.\\.env.example')).toEqual([]);
+    expect(ids(scan(pubKey, 'pnpm-lock.yaml'))).toContain('KEY_PUBLIC_PRIVATE');
+  });
+
+  test('terms are reported with 1-based lines and are never allowlisted', () => {
+    const hits = core.scanText(`ok\r\nhas ${TERM.toUpperCase()}`, '.env.example', {
+      termRules: rules,
+    });
+    expect(hits).toEqual([{ rule: 'TERM#0', file: '.env.example', line: 2 }]);
+  });
+
+  test('label replaces the file in reported hits', () => {
+    const hits = core.scanText(hex32, 'src/a.ts', { termRules: [], label: 'abc1234' });
+    expect(hits[0].file).toBe('abc1234');
+  });
+});
+
+describe('isBinary', () => {
+  test('detects NUL in the first 8000 bytes', () => {
+    expect(core.isBinary(Buffer.from([65, 0, 66]))).toBe(true);
+    expect(core.isBinary(Buffer.from('plain text'))).toBe(false);
+    expect(core.isBinary(Buffer.concat([Buffer.alloc(8001, 65), Buffer.from([0])]))).toBe(false);
+  });
+});
+
+describe('checkBranchName', () => {
+  test('accepts conventional names', () => {
+    for (const n of ['main', 'feat/guards', 'docs/phase-01-context']) {
+      expect(core.checkBranchName(n, rules)).toEqual([]);
+    }
+  });
+
+  test('rejects bad names and names with a term', () => {
+    for (const n of ['Feature/x', 'gsd/x', 'feat/']) {
+      expect(ids(core.checkBranchName(n, rules))).toEqual(['BRANCH_CONVENTION']);
+    }
+    const withTerm = core.checkBranchName(`feat/${TERM}-x`, rules);
+    expect(ids(withTerm)).toEqual(['TERM#0']);
+  });
+});
+
+describe('parsePrePushStdin', () => {
+  const zero = '0'.repeat(40);
+  test('skips deletions and tags, returns local and remote names', () => {
+    const text = [
+      `refs/heads/feat/a ${sha40} refs/heads/feat/b ${zero}`,
+      `(delete) ${zero} refs/heads/feat/gone ${sha40}`,
+      `refs/tags/v1 ${sha40} refs/tags/v1 ${zero}`,
+      'garbage',
+      '',
+    ].join('\n');
+    expect(core.parsePrePushStdin(text)).toEqual(['feat/a', 'feat/b']);
+    expect(core.parsePrePushStdin(undefined)).toEqual([]);
+  });
+});
+
+describe('addedLinesFromPatch', () => {
+  test('tracks the current file and ignores removals and deleted files', () => {
+    const patch = [
+      'diff --git a/x.txt b/x.txt',
+      '--- a/x.txt',
+      '+++ b/x.txt',
+      '@@ -1 +1 @@',
+      '-old',
+      '+new',
+      '+++not a header',
+      'diff --git a/gone.txt b/gone.txt',
+      '--- a/gone.txt',
+      '+++ /dev/null',
+      '@@ -1 +0,0 @@',
+      '-bye',
+      '--- /dev/null',
+      '+++ b/dir/y.txt',
+      '+added',
+    ].join('\n');
+    expect(core.addedLinesFromPatch(patch)).toEqual([
+      { file: 'x.txt', text: 'new' },
+      { file: 'x.txt', text: '++not a header' },
+      { file: 'dir/y.txt', text: 'added' },
+    ]);
+    expect(core.addedLinesFromPatch(undefined)).toEqual([]);
+  });
+});
+
+describe('redaction', () => {
+  test('redact, formatHit and hits never expose the term', () => {
+    const text = `a ${TERM} b ${TERM.toUpperCase()}`;
+    expect(core.redact(text, rules)).toBe('a *** b ***');
+    expect(core.redact(text, undefined)).toBe(text);
+    const hits = core.scanText(text, `dir/${TERM}.txt`, { termRules: rules });
+    const out = hits.map((h) => core.formatHit(h, rules));
+    expect(out).toEqual(['TERM#0 dir/***.txt:1']);
+    const branch = core.checkBranchName(`Feat/${TERM}`, rules).map((h) => core.formatHit(h, rules));
+    expect(branch).toEqual(['TERM#0 Feat/***:1', 'BRANCH_CONVENTION Feat/***']);
+    const all = JSON.stringify([out, branch]).toLowerCase();
+    expect(all).not.toContain(TERM);
+  });
+});
+
+describe('maskCommands', () => {
+  test('emits one add-mask line per term', () => {
+    expect(core.maskCommands(['a', 'b'])).toEqual(['::add-mask::a', '::add-mask::b']);
+  });
+});

@@ -1,6 +1,2 @@
-# Block forbidden brand name in staged content and file names (pattern obfuscated on purpose)
-if git diff --cached -U0 | grep -iqE 'w[o]mpi' || git diff --cached --name-only | grep -iqE 'w[o]mpi'; then
-  echo "ERROR: forbidden brand name found in staged changes. Use a neutral term (e.g. 'payment provider')."
-  exit 1
-fi
+node scripts/guard.cjs staged
 pnpm exec lint-staged
