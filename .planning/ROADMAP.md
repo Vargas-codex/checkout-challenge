@@ -11,7 +11,7 @@ SPA mobile-first de checkout con tarjeta contra una pasarela de pagos sandbox, c
 - Integer phases (1, 2, 3): trabajo planificado del milestone
 - Decimal phases (2.1, 2.2): inserciones urgentes (vía `/gsd:phase insert`)
 
-- [ ] **Phase 1: Fundaciones, CI y contratos** - Node 24, CI con umbral 80%, Jest, contratos Zod, kernel Result, guards de marca/secretos
+- [x] **Phase 1: Fundaciones, CI y contratos** - Node 24, CI con umbral 80%, Jest, contratos Zod, kernel Result, guards de marca/secretos (completed 2026-12-16)
 - [ ] **Phase 2: Núcleo de la API y adaptadores DynamoDB** - Dominio hexagonal con ROP, desenlace idempotente, stock atómico y seed
 - [ ] **Phase 3: Capa HTTP, Swagger y primer deploy de la API** - Endpoints de lectura/clientes, errores uniformes, Swagger y API desplegada en AWS
 - [ ] **Phase 4: Pasarela de pagos, webhook y ruta de sondeo en servidor** - Sonda sandbox, adaptador, POST/GET transacciones, idempotencia y webhook firmado
@@ -55,7 +55,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 01-05-PLAN.md — packages/contracts con Zod consumido por web y api (feat/contracts)
+- [x] 01-05-PLAN.md — packages/contracts con Zod consumido por web y api (feat/contracts)
 
 ### Phase 2: Núcleo de la API y adaptadores DynamoDB
 
@@ -174,7 +174,7 @@ Las fases se ejecutan en orden numérico: 1 → 2 → 3 → 4 → 5 → 6 → 7 
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Fundaciones, CI y contratos | 4/5 | In Progress|  |
+| 1. Fundaciones, CI y contratos | 5/5 | Complete   | 2026-12-16 |
 | 2. Núcleo de la API y adaptadores DynamoDB | 0/TBD | Not started | - |
 | 3. Capa HTTP, Swagger y primer deploy de la API | 0/TBD | Not started | - |
 | 4. Pasarela de pagos, webhook y ruta de sondeo en servidor | 0/TBD | Not started | - |
