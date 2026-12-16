@@ -97,9 +97,9 @@ const SECRET_RULES = [
 ];
 
 // Exact-path entries only, never directories. Terms are never allowlisted.
+// `.env.example` is deliberately NOT allowlisted: its placeholders are digit-free so the
+// key rules never match them, and a real key pasted there must still be caught.
 const ALLOWLIST = [
-  // Placeholder values for the sandbox variables live here by design.
-  { path: '.env.example', rules: ['KEY_PUBLIC_PRIVATE', 'KEY_EVENTS_INTEGRITY'] },
   // The lockfile holds integrity hashes.
   { path: 'pnpm-lock.yaml', rules: ['HEX_LONG'] },
   // Workflow actions are pinned to full 40-char commit shas (required by the CI policy).
@@ -151,8 +151,68 @@ function scanText(text, file, opts = {}) {
   return hits;
 }
 
+const SNIFF_BYTES = 8000;
+const BOM = String.fromCodePoint(0xfeff);
+// Real binary formats: the only files whose content is never scanned.
+const BINARY_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.avif',
+  '.ico',
+  '.woff',
+  '.woff2',
+  '.ttf',
+  '.otf',
+  '.pdf',
+  '.zip',
+  '.gz',
+]);
+
 function isBinary(buffer) {
-  return buffer.subarray(0, 8000).includes(0);
+  return buffer.subarray(0, SNIFF_BYTES).includes(0);
+}
+
+function isKnownBinaryPath(file) {
+  return BINARY_EXTENSIONS.has(path.extname(normalizePath(file)).toLowerCase());
+}
+
+// 'le' / 'be' when the buffer looks like UTF-16 (BOM, or NULs on one byte parity only).
+function utf16Order(buffer) {
+  if (buffer[0] === 0xff && buffer[1] === 0xfe) return 'le';
+  if (buffer[0] === 0xfe && buffer[1] === 0xff) return 'be';
+  const head = buffer.subarray(0, SNIFF_BYTES);
+  let even = 0;
+  let odd = 0;
+  head.forEach((byte, i) => {
+    if (byte !== 0) return;
+    if (i % 2 === 0) even += 1;
+    else odd += 1;
+  });
+  // At least half of the code units must carry a NUL byte (mostly Latin text).
+  const minimum = Math.max(1, Math.floor(head.length / 4));
+  if (even === 0 && odd >= minimum) return 'le';
+  if (odd === 0 && even >= minimum) return 'be';
+  return null;
+}
+
+function decodeUtf16(buffer, order) {
+  const even = buffer.subarray(0, buffer.length - (buffer.length % 2));
+  const le = order === 'le' ? even : Buffer.from(even).swap16();
+  const decoded = le.toString('utf16le');
+  return decoded.startsWith(BOM) ? decoded.slice(1) : decoded;
+}
+
+// Text to scan, or null for a known binary format. UTF-16 is decoded; any other file with a
+// NUL byte is scanned with the NULs removed, so a stray NUL cannot hide content.
+function decodeText(buffer, file = '') {
+  const order = utf16Order(buffer);
+  if (order !== null) return decodeUtf16(buffer, order);
+  if (!isBinary(buffer)) return buffer.toString('utf8');
+  if (isKnownBinaryPath(file)) return null;
+  return buffer.toString('utf8').replaceAll('\0', '');
 }
 
 function checkBranchName(name, termRules) {
@@ -163,33 +223,79 @@ function checkBranchName(name, termRules) {
   return hits;
 }
 
-function parsePrePushStdin(text) {
-  const names = new Set();
-  const prefix = 'refs/heads/';
+function isZeroSha(sha) {
+  return /^0+$/.test(String(sha));
+}
+
+// pre-push stdin: "<local ref> <local sha> <remote ref> <remote sha>" per line; deletions skipped.
+function parsePrePushUpdates(text) {
+  const out = [];
   for (const raw of String(text || '').split(/\r?\n/)) {
     const fields = raw.trim().split(/\s+/);
     if (fields.length < 4) continue;
-    const [localRef, localSha, remoteRef] = fields;
-    if (/^0+$/.test(localSha)) continue;
+    const [localRef, localSha, remoteRef, remoteSha] = fields;
+    if (isZeroSha(localSha)) continue;
+    out.push({ localRef, localSha, remoteRef, remoteSha });
+  }
+  return out;
+}
+
+function branchNamesFromUpdates(updates) {
+  const names = new Set();
+  const prefix = 'refs/heads/';
+  for (const { localRef, remoteRef } of updates) {
     if (localRef.startsWith(prefix)) names.add(localRef.slice(prefix.length));
     if (remoteRef.startsWith(prefix)) names.add(remoteRef.slice(prefix.length));
   }
   return [...names];
 }
 
+// Branch + PR per feature: main only changes through merged pull requests.
+const PROTECTED_REF = 'refs/heads/main';
+
+function checkPushTargets(updates, allowMain) {
+  if (allowMain) return [];
+  return updates
+    .filter((update) => update.remoteRef === PROTECTED_REF)
+    .map(() => ({ rule: 'PUSH_TO_MAIN', file: 'main', line: 0 }));
+}
+
+function parsePrePushStdin(text) {
+  return branchNamesFromUpdates(parsePrePushUpdates(text));
+}
+
+// Added lines per file. File headers are read only between a `diff --git` line and the
+// first hunk, so added content shaped like a header cannot relabel the lines after it.
 function addedLinesFromPatch(patchText) {
   const out = [];
   let file = null;
-  let prev = '';
+  let inHeader = true;
   for (const line of String(patchText || '').split(/\r?\n/)) {
-    if (line.startsWith('+++ ') && prev.startsWith('--- ')) {
-      file = line === '+++ /dev/null' ? null : line.replace(/^\+\+\+ b\//, '');
-    } else if (line.startsWith('+') && file !== null) {
-      out.push({ file, text: line.slice(1) });
+    if (line.startsWith('diff --git ')) {
+      inHeader = true;
+      file = null;
+    } else if (inHeader) {
+      if (line.startsWith('@@')) inHeader = false;
+      else if (line.startsWith('+++ ')) {
+        file = line === '+++ /dev/null' ? null : line.replace(/^\+\+\+ b\//, '');
+      }
+    } else if (line.startsWith('+')) {
+      out.push({ file: file ?? '/dev/null', text: line.slice(1) });
     }
-    prev = line;
   }
   return out;
+}
+
+// Output of `git log -z --name-only --format=%x01%h`: every path each commit touched.
+function parseNameLog(logText) {
+  return String(logText || '')
+    .split('\x01')
+    .filter(Boolean)
+    .map((chunk) => {
+      const [sha, ...rest] = chunk.split('\0');
+      const files = rest.map((f) => f.replace(/^\r?\n/, '')).filter(Boolean);
+      return { sha: sha.trim(), files };
+    });
 }
 
 function redact(text, termRules) {
@@ -217,9 +323,16 @@ module.exports = {
   ALLOWLIST,
   scanText,
   isBinary,
+  isKnownBinaryPath,
+  decodeText,
   checkBranchName,
+  isZeroSha,
+  parsePrePushUpdates,
+  branchNamesFromUpdates,
+  checkPushTargets,
   parsePrePushStdin,
   addedLinesFromPatch,
+  parseNameLog,
   redact,
   formatHit,
   maskCommands,

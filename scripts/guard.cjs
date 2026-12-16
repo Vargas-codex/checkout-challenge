@@ -54,8 +54,9 @@ function text(value) {
 }
 
 function scanBuffer(buf, file, ctx, mode) {
-  if (core.isBinary(buf)) return [];
-  return core.scanText(buf.toString('utf8'), file, { termRules: ctx.termRules, mode });
+  const content = core.decodeText(buf, file);
+  if (content === null) return [];
+  return core.scanText(content, file, { termRules: ctx.termRules, mode });
 }
 
 function scanName(name, ctx, mode) {
@@ -108,9 +109,10 @@ function scanTree(ctx) {
   return hits;
 }
 
-function scanHistory(ctx) {
+// Messages, identities and added lines of the commits selected by `revs` (git log syntax).
+function scanCommits(ctx, revs) {
   const hits = [];
-  const meta = text(ctx.git(['log', '--all', '--format=%x01%h%x02%an <%ae>%x02%cn <%ce>%x02%B']));
+  const meta = text(ctx.git(['log', '--format=%x01%h%x02%an <%ae>%x02%cn <%ce>%x02%B', ...revs]));
   for (const chunk of meta.split('\x01').filter(Boolean)) {
     const [sha, author, committer, body] = chunk.split('\x02');
     const message = [author, committer, body].join('\n');
@@ -118,6 +120,55 @@ function scanHistory(ctx) {
       ...core.scanText(message, 'commit', { termRules: ctx.termRules, mode: 'text', label: sha }),
     );
   }
+  const patch = text(
+    ctx.git([
+      'log',
+      '-p',
+      '-U0',
+      '--text',
+      '--no-color',
+      '--diff-merges=first-parent',
+      `--format=${COMMIT_MARK}%h`,
+      ...revs,
+    ]),
+  );
+  for (const chunk of patch.split(COMMIT_MARK).filter(Boolean)) {
+    const newline = chunk.indexOf('\n');
+    const sha = (newline === -1 ? chunk : chunk.slice(0, newline)).trim();
+    const added = core.addedLinesFromPatch(newline === -1 ? '' : chunk.slice(newline + 1));
+    for (const { file, text: line } of added) {
+      if (core.isKnownBinaryPath(file)) continue;
+      // --text prints UTF-16 and NUL-padded blobs as lines; drop the NULs before matching.
+      const clean = line.replaceAll('\0', '');
+      hits.push(
+        ...core.scanText(clean, file, { termRules: ctx.termRules, mode: 'history', label: sha }),
+      );
+    }
+  }
+  // Every path touched, including renames, empty files, binaries and merge resolutions.
+  const names = text(
+    ctx.git([
+      'log',
+      '-z',
+      '--name-only',
+      '-M',
+      '--diff-merges=first-parent',
+      '--format=%x01%h',
+      ...revs,
+    ]),
+  );
+  for (const { sha, files } of core.parseNameLog(names)) {
+    for (const file of files) {
+      hits.push(
+        ...core.scanText(file, '(name)', { termRules: ctx.termRules, mode: 'history', label: sha }),
+      );
+    }
+  }
+  return hits;
+}
+
+function scanHistory(ctx) {
+  const hits = scanCommits(ctx, ['--all']);
   const refs = text(ctx.git(['for-each-ref', '--format=%(refname)']))
     .split(/\r?\n/)
     .filter(Boolean);
@@ -126,26 +177,29 @@ function scanHistory(ctx) {
       ...core.scanText(ref, 'ref', { termRules: ctx.termRules, mode: 'text', label: `ref#${i}` }),
     );
   });
-  const patch = text(
-    ctx.git(['log', '--all', '-p', '-U0', '--no-color', `--format=${COMMIT_MARK}%h`]),
-  );
-  for (const chunk of patch.split(COMMIT_MARK).filter(Boolean)) {
-    const newline = chunk.indexOf('\n');
-    const sha = (newline === -1 ? chunk : chunk.slice(0, newline)).trim();
-    const added = core.addedLinesFromPatch(newline === -1 ? '' : chunk.slice(newline + 1));
-    const files = new Set();
-    for (const { file, text: line } of added) {
-      files.add(file);
-      hits.push(
-        ...core.scanText(line, file, { termRules: ctx.termRules, mode: 'history', label: sha }),
-      );
-    }
-    for (const file of files) {
-      hits.push(
-        ...core.scanText(file, '(name)', { termRules: ctx.termRules, mode: 'history', label: sha }),
-      );
+  return hits;
+}
+
+// Revisions a push would publish: remote..local, or everything no remote has yet.
+function pushRevs(update, ctx) {
+  if (!core.isZeroSha(update.remoteSha)) {
+    try {
+      ctx.git(['cat-file', '-e', `${update.remoteSha}^{commit}`]);
+      return [`${update.remoteSha}..${update.localSha}`];
+    } catch {
+      // The remote tip is not known locally: fall back to the unpublished-commit range.
     }
   }
+  return [update.localSha, '--not', '--remotes'];
+}
+
+// pre-push: no direct push to main, branch names, and the content of every commit published.
+// GUARD_ALLOW_PUSH_MAIN=1 is the explicit, one-off escape hatch for the main check.
+function scanPush(ctx) {
+  const updates = core.parsePrePushUpdates(readStdin(ctx.stdin));
+  const hits = core.checkPushTargets(updates, ctx.env.GUARD_ALLOW_PUSH_MAIN === '1');
+  hits.push(...scanBranches(core.branchNamesFromUpdates(updates), ctx));
+  for (const update of updates) hits.push(...scanCommits(ctx, pushRevs(update, ctx)));
   return hits;
 }
 
@@ -214,9 +268,7 @@ function dispatch(mode, rest, flags, ctx) {
     case 'commit-msg':
       return scanCommitMsg(rest[0], ctx);
     case 'branch': {
-      if (flags.has('--stdin')) {
-        return scanBranches(core.parsePrePushStdin(readStdin(ctx.stdin)), ctx);
-      }
+      if (flags.has('--stdin')) return scanPush(ctx);
       const name = rest[0] || text(ctx.git(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
       return scanBranches([name], ctx);
     }

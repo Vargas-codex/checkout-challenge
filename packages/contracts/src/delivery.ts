@@ -1,18 +1,28 @@
 import { z } from 'zod';
-import { IdSchema, IsoDateTimeSchema } from './common.js';
+import {
+  CARD_NUMBER_MESSAGE,
+  freeText,
+  hasNoCardNumber,
+  IdSchema,
+  IsoDateTimeSchema,
+} from './common.js';
 import { PhoneSchema } from './customer.js';
 
 export const DeliveryInputSchema = z
   .object({
-    addressLine1: z.string().trim().min(5).max(200),
-    addressLine2: z.string().max(200).optional(),
-    department: z.string().trim().min(1).max(100),
-    city: z.string().trim().min(1).max(100),
+    addressLine1: freeText(5, 200),
+    addressLine2: z
+      .string()
+      .max(200)
+      .refine(hasNoCardNumber, { message: CARD_NUMBER_MESSAGE })
+      .optional(),
+    department: freeText(1, 100),
+    city: freeText(1, 100),
     postalCode: z
       .string()
       .regex(/^\d{6}$/)
       .optional(),
-    recipientName: z.string().trim().min(2).max(120),
+    recipientName: freeText(2, 120),
     recipientPhone: PhoneSchema,
   })
   .strict();

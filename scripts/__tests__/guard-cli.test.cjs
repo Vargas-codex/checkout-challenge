@@ -12,6 +12,17 @@ const hex40 = 'cd'.repeat(20);
 const pubKey = 'pu' + 'b_' + 'stagtest_' + 'a1'.repeat(10);
 const GUARD = path.join(__dirname, '..', 'guard.cjs');
 
+// One added file in `git log -p -U0` shape.
+const addFile = (file, lines) =>
+  [
+    `diff --git a/${file} b/${file}`,
+    'new file mode 100644',
+    '--- /dev/null',
+    `+++ b/${file}`,
+    `@@ -0,0 +1,${lines.length} @@`,
+    ...lines.map((l) => `+${l}`),
+  ].join('\n');
+
 function sink() {
   const s = { out: '', write: (c) => (s.out += c) };
   return s;
@@ -108,15 +119,31 @@ describe('run: staged', () => {
     expect(r.all).not.toContain(TERM);
   });
 
-  test('secret-shaped content is rejected and binaries are skipped', () => {
+  test('secret-shaped content is rejected and known binaries are skipped', () => {
     const git = (c) => {
-      if (c === diff) return 'a.txt\0bin.dat\0';
-      return c === 'show :bin.dat' ? Buffer.from([0, 1, 2]) : `k=${pubKey}`;
+      if (c === diff) return 'a.txt\0bin.png\0';
+      return c === 'show :bin.png'
+        ? Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(TERM)])
+        : `k=${pubKey}`;
     };
     const r = exec(['staged'], { git });
     expect(r.code).toBe(1);
     expect(r.err).toContain('KEY_PUBLIC_PRIVATE a.txt:1');
-    expect(r.err).not.toContain('bin.dat');
+    expect(r.err).not.toContain('bin.png');
+  });
+
+  test('UTF-16 files and files with a stray NUL are still scanned', () => {
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`k=${pubKey}`, 'utf16le')]);
+    const nul = Buffer.concat([Buffer.from([0]), Buffer.from(`x ${TERM}`)]);
+    const git = (c) => {
+      if (c === diff) return 'notes.txt\0bin.dat\0';
+      return c === 'show :notes.txt' ? utf16 : nul;
+    };
+    const r = exec(['staged'], { git });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('KEY_PUBLIC_PRIVATE notes.txt:1');
+    expect(r.err).toContain('TERM#0 bin.dat:1');
+    expect(r.all).not.toContain(TERM);
   });
 });
 
@@ -154,6 +181,73 @@ describe('run: branch', () => {
     const del = `(delete) ${zero} refs/heads/Bad ${sha40}\n`;
     expect(exec(['branch', '--stdin'], { stdin: del }).code).toBe(0);
   });
+
+  test('--stdin rejects a direct push to main unless GUARD_ALLOW_PUSH_MAIN=1', () => {
+    const zero = '0'.repeat(40);
+    const toMain = `refs/heads/main ${sha40} refs/heads/main ${zero}\n`;
+    const r = exec(['branch', '--stdin'], { stdin: toMain });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('PUSH_TO_MAIN main');
+    const fromFeature = `refs/heads/feat/a ${sha40} refs/heads/main ${zero}\n`;
+    expect(exec(['branch', '--stdin'], { stdin: fromFeature }).code).toBe(1);
+    const allowed = { stdin: toMain, env: { GUARD_ALLOW_PUSH_MAIN: '1' } };
+    expect(exec(['branch', '--stdin'], allowed).code).toBe(0);
+    const notOne = { stdin: toMain, env: { GUARD_ALLOW_PUSH_MAIN: 'true' } };
+    expect(exec(['branch', '--stdin'], notOne).code).toBe(1);
+  });
+
+  describe('--stdin also scans the content being pushed', () => {
+    const zero = '0'.repeat(40);
+    const local = 'cd'.repeat(20);
+    const remote = 'ef'.repeat(20);
+    const MARK = '@@COMMIT@@';
+    const fake = ({ known = true, patch = '', meta = '' } = {}) => {
+      const calls = [];
+      const git = (c) => {
+        calls.push(c);
+        if (c.startsWith('cat-file')) {
+          if (!known) throw new Error('git cat-file failed');
+          return '';
+        }
+        if (c.startsWith('log -z')) return '';
+        return c.startsWith('log --format=') ? meta : patch;
+      };
+      return { calls, git };
+    };
+
+    test('new branch: scans commits no remote has, and reports a term in an added line', () => {
+      const patch = `${MARK}abc1234\n${addFile('a.txt', [`x ${TERM}`])}\n`;
+      const { calls, git } = fake({ patch });
+      const stdin = `refs/heads/feat/a ${local} refs/heads/feat/a ${zero}\n`;
+      const r = exec(['branch', '--stdin'], { stdin, git });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain('TERM#0 abc1234');
+      expect(r.all).not.toContain(TERM);
+      expect(calls.some((c) => c.endsWith(`${local} --not --remotes`))).toBe(true);
+      expect(calls.some((c) => c.startsWith('cat-file'))).toBe(false);
+    });
+
+    test('existing branch: scans remote..local and reports a secret or a term in a message', () => {
+      const meta = `\x01abc1234\x02A <a@x.invalid>\x02C <c@x.invalid>\x02fix: ${TERM}`;
+      const patch = `${MARK}abc1234\n${addFile('src/a.ts', [`k=${pubKey}`])}\n`;
+      const { calls, git } = fake({ meta, patch });
+      const stdin = `refs/heads/feat/a ${local} refs/heads/feat/a ${remote}\n`;
+      const r = exec(['branch', '--stdin'], { stdin, git });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain('KEY_PUBLIC_PRIVATE abc1234');
+      expect(r.err).toContain('TERM#0 abc1234');
+      expect(r.all).not.toContain(TERM);
+      expect(calls).toContain(`cat-file -e ${remote}^{commit}`);
+      expect(calls.some((c) => c.endsWith(` ${remote}..${local}`))).toBe(true);
+    });
+
+    test('unknown remote tip falls back to the unpublished range; clean pushes pass', () => {
+      const { calls, git } = fake({ known: false });
+      const stdin = `refs/tags/v1 ${local} refs/tags/v1 ${remote}\n`;
+      expect(exec(['branch', '--stdin'], { stdin, git }).code).toBe(0);
+      expect(calls.some((c) => c.endsWith(`${local} --not --remotes`))).toBe(true);
+    });
+  });
 });
 
 describe('run: tree', () => {
@@ -177,23 +271,17 @@ describe('run: tree', () => {
 describe('run: history', () => {
   const MARK = '@@COMMIT@@';
   const gitFor =
-    ({ meta = '', refs = '', patch = '' }) =>
+    ({ meta = '', refs = '', patch = '', names = '' }) =>
     (c) => {
-      if (c.startsWith('log --all --format')) return meta;
+      if (c.startsWith('log --format=')) return meta;
+      if (c.startsWith('log -z')) return names;
       if (c.startsWith('for-each-ref')) return refs;
       return patch;
     };
   const commit = (sha, body) => `\x01${sha}\x02A <a@x.invalid>\x02C <c@x.invalid>\x02${body}`;
 
   test('clean history passes, including full shas in messages and markdown', () => {
-    const patch = [
-      `${MARK}abc1234`,
-      '',
-      'diff --git a/n.md b/n.md',
-      '--- /dev/null',
-      '+++ b/n.md',
-      `+commit ${sha40}`,
-    ].join('\n');
+    const patch = [`${MARK}abc1234`, '', addFile('n.md', [`commit ${sha40}`])].join('\n');
     const git = gitFor({
       meta: commit('abc1234', `revert ${sha40}\n`),
       refs: 'refs/heads/main\nrefs/remotes/origin/main\n',
@@ -204,23 +292,74 @@ describe('run: history', () => {
   });
 
   test('term in message, ref, added line and added file name', () => {
-    const patch = [
-      `${MARK}abc1234`,
-      `--- /dev/null`,
-      `+++ b/${TERM}.txt`,
-      `+${TERM}`,
-      `${MARK}def5678`,
-    ].join('\n');
-    const git = gitFor({ meta: commit('abc1234', TERM), refs: `refs/heads/feat/${TERM}\n`, patch });
+    const patch = [`${MARK}abc1234`, addFile('a.txt', [TERM]), `${MARK}def5678`].join('\n');
+    const names = `\x01abc1234\0\n${TERM}.txt\0`;
+    const git = gitFor({
+      meta: commit('abc1234', TERM),
+      refs: `refs/heads/feat/${TERM}\n`,
+      patch,
+      names,
+    });
     const r = exec(['history'], { git });
     expect(r.code).toBe(1);
     expect(r.err).toContain('TERM#0 abc1234');
     expect(r.err).toContain('TERM#0 ref#0');
+    expect(r.err.match(/TERM#0/g)).toHaveLength(4);
     expect(r.all).not.toContain(TERM);
   });
 
+  test('UTF-16 lines are scanned without NULs; known binary files are skipped', () => {
+    const wide = [...TERM].join('\0');
+    const patch = [
+      `${MARK}abc1234`,
+      addFile('notes.txt', [`\0${wide}\0`]),
+      addFile('logo.png', [`\0${TERM}`]),
+    ].join('\n');
+    const r = exec(['history'], { git: gitFor({ patch }) });
+    expect(r.code).toBe(1);
+    expect(r.err.match(/TERM#0/g)).toHaveLength(1);
+    expect(r.all).not.toContain(TERM);
+  });
+
+  test('names come from the name log: renames, empty files and merges are covered', () => {
+    const names = [
+      `\x01abc1234\0\nsrc/${TERM}-renamed.ts\0`,
+      `\x01def5678\0\nempty-${TERM}\0`,
+      '\x01aaa1111\0',
+    ].join('');
+    const calls = [];
+    const git = (c) => {
+      calls.push(c);
+      return gitFor({ names })(c);
+    };
+    const r = exec(['history'], { git });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('TERM#0 abc1234');
+    expect(r.err).toContain('TERM#0 def5678');
+    expect(r.all).not.toContain(TERM);
+    const logs = calls.filter((c) => c.startsWith('log -p') || c.startsWith('log -z'));
+    expect(logs).toHaveLength(2);
+    for (const c of logs) expect(c).toContain('--diff-merges=first-parent');
+  });
+
+  test('a header-shaped added line cannot relabel content into an allowlisted path', () => {
+    const patch = [
+      `${MARK}abc1234`,
+      'diff --git a/src/a.ts b/src/a.ts',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@ -1,0 +2,3 @@',
+      '-- x',
+      '++ b/pnpm-lock.yaml',
+      `+${'ab'.repeat(32)}`,
+    ].join('\n');
+    const r = exec(['history'], { git: gitFor({ patch }) });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('HEX_LONG abc1234');
+  });
+
   test('a secret in an added line is attributed to the commit', () => {
-    const patch = `${MARK}abc1234\n--- /dev/null\n+++ b/src/a.ts\n+k=${pubKey}`;
+    const patch = `${MARK}abc1234\n${addFile('src/a.ts', [`k=${pubKey}`])}`;
     const r = exec(['history'], { git: gitFor({ patch }) });
     expect(r.err).toContain('KEY_PUBLIC_PRIVATE abc1234');
   });
