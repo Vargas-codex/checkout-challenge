@@ -33,7 +33,7 @@ jobs:
       - name: Secret scan of build output
         env:
           FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
-        run: node scripts/guard.cjs dist --require-terms
+        run: node scripts/guard.cjs dist apps/web/dist --require-terms
 
   guard:
     name: guard
