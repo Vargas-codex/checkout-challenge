@@ -32,6 +32,7 @@ Meta: **≥100 puntos** (base 100 + bonus 50). Entregar lo antes posible, sin fe
 ### Validated
 
 - ✓ Esqueleto del monorepo: pnpm workspaces + Turborepo, TS estricto, ESLint/Prettier, Husky + commitlint, guard pre-commit del nombre de marca (existente)
+- ✓ Base estricta: CI en Node 24 (lint, typecheck, test:cov, build) que falla bajo 80% de cobertura en cada paquete, guards de términos prohibidos y secretos (hooks + CI), protección de `main`, API NestJS 12 y web React 19 + Redux con Jest/swc, kernel Result y value objects, contratos Zod compartidos (`@checkout/contracts`) — Validated in Phase 1: Fundaciones, CI y contratos
 
 ### Active
 
@@ -154,4 +155,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-15 after initialization*
+*Last updated: 2026-12-16 after Phase 1 (Fundaciones, CI y contratos)*
