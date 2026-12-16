@@ -21,10 +21,29 @@ const DIST_EXTENSIONS = new Set([
 const COMMIT_MARK = '@@COMMIT@@';
 const MODES = ['staged', 'commit-msg', 'branch', 'tree', 'history', 'dist', 'ci'];
 
-function defaultGit(cwd) {
+const FIXED_GIT_DIRS = [
+  '/usr/bin',
+  '/usr/local/bin',
+  '/bin',
+  '/opt/homebrew/bin',
+  'C:\\Program Files\\Git\\cmd',
+  'C:\\Program Files\\Git\\bin',
+];
+
+// Resolve git to an absolute path from fixed system directories only (never from PATH).
+function resolveGit(exists = nodeFs.existsSync, dirs = FIXED_GIT_DIRS) {
+  for (const dir of dirs) {
+    for (const name of ['git', 'git.exe']) {
+      const candidate = dir.includes('\\') ? `${dir}\\${name}` : `${dir}/${name}`;
+      if (exists(candidate)) return candidate;
+    }
+  }
+  throw new Error('git executable not found in fixed system directories');
+}
+
+function defaultGit(cwd, gitPath = resolveGit()) {
   return (args) => {
-    // NOSONAR S4036: dev/CI tool, git is resolved from the trusted PATH of the hook or runner
-    const res = spawnSync('git', args, { cwd, maxBuffer: 1 << 30 }); // NOSONAR
+    const res = spawnSync(gitPath, args, { cwd, maxBuffer: 1 << 30 });
     if (res.error || res.status !== 0) throw new Error(`git ${args[0]} failed`);
     return res.stdout;
   };
@@ -157,7 +176,7 @@ function scanDist(dirsArg, ctx) {
       return [];
     }
   } else {
-    if (dirs.some((d) => !ctx.fs.existsSync(d))) throw new Error('dist directory not found');
+    if (!dirs.every((d) => ctx.fs.existsSync(d))) throw new Error('dist directory not found');
   }
   const files = [];
   for (const dir of dirs) walk(dir, ctx, files);
@@ -269,7 +288,7 @@ function run(argv, opts = {}) {
   return 0;
 }
 
-module.exports = { run };
+module.exports = { run, resolveGit, defaultGit };
 
 if (require.main === module) {
   process.exitCode = run(process.argv.slice(2), {

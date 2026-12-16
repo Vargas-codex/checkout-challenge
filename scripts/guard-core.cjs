@@ -39,7 +39,7 @@ function loadTerms({ env, readFile, cwd }) {
 }
 
 function escapeRegex(part) {
-  return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return part.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 
 function buildTermRules(terms) {
@@ -47,30 +47,46 @@ function buildTermRules(terms) {
   terms.forEach((term, index) => {
     const parts = term.split(/[\s._-]+/).filter(Boolean);
     if (parts.length === 0) return;
-    const source = parts.map(escapeRegex).join('[\\s._-]*');
+    const source = parts.map(escapeRegex).join(String.raw`[\s._-]*`);
     rules.push({ id: `TERM#${index}`, re: new RegExp(source, 'i') });
   });
   return rules;
 }
 
 // --- secret rules (D-09): generic, data only -------------------------------------------
-const HAS_DIGIT = '(?=[A-Za-z0-9]*\\d)';
+const HAS_DIGIT = String.raw`(?=[A-Za-z0-9]*\d)`;
 const HAS_LETTER = '(?=[A-Za-z0-9]*[A-Za-z])';
 
 const SECRET_RULES = [
   {
     id: 'KEY_PUBLIC_PRIVATE',
     re: new RegExp(
-      ['\\b(?:pu', 'b|pr', 'v)_[a-z]+_', HAS_DIGIT, HAS_LETTER, '[A-Za-z0-9]{16,}\\b'].join(''),
+      [
+        String.raw`\b(?:pu`,
+        'b|pr',
+        'v)_[a-z]+_',
+        HAS_DIGIT,
+        HAS_LETTER,
+        String.raw`[A-Za-z0-9]{16,}\b`,
+      ].join(''),
     ),
   },
   {
     id: 'KEY_EVENTS_INTEGRITY',
     re: new RegExp(
-      ['\\b[a-z]+_(?:eve', 'nts|integ', 'rity)_', HAS_DIGIT, '[A-Za-z0-9]{12,}\\b'].join(''),
+      [
+        String.raw`\b[a-z]+_(?:eve`,
+        'nts|integ',
+        'rity)_',
+        HAS_DIGIT,
+        String.raw`[A-Za-z0-9]{12,}\b`,
+      ].join(''),
     ),
   },
-  { id: 'AWS_ACCESS_KEY', re: new RegExp('\\b(?:AK' + 'IA|AS' + 'IA)[0-9A-Z]{16}\\b') },
+  {
+    id: 'AWS_ACCESS_KEY',
+    re: new RegExp(String.raw`\b(?:AK` + 'IA|AS' + String.raw`IA)[0-9A-Z]{16}\b`),
+  },
   { id: 'PRIVATE_KEY_BLOCK', re: new RegExp('-----BEGIN [A-Z ]*PRIV' + 'ATE KEY-----') },
   {
     id: 'HEX_LONG',
@@ -91,7 +107,7 @@ const ALLOWLIST = [
 ];
 
 function normalizePath(file) {
-  return String(file).replace(/\\/g, '/').replace(/^\.\//, '');
+  return String(file).replaceAll('\\', '/').replace(/^\.\//, '');
 }
 
 function isAllowed(file, ruleId) {

@@ -346,3 +346,25 @@ describe('end to end in a temp git repo', () => {
     expect(r.stdout + r.stderr).not.toContain(TERM);
   });
 });
+
+describe('git resolution', () => {
+  const { resolveGit, defaultGit } = require('../guard.cjs');
+
+  it('resolves git from fixed directories only', () => {
+    expect(resolveGit((c) => c === '/usr/bin/git')).toBe('/usr/bin/git');
+    expect(resolveGit((c) => c === 'C:\\Program Files\\Git\\cmd\\git.exe')).toBe(
+      'C:\\Program Files\\Git\\cmd\\git.exe',
+    );
+  });
+
+  it('throws when git is not in a fixed directory', () => {
+    expect(() => resolveGit(() => false)).toThrow('git executable not found');
+  });
+
+  it('runs git through the resolved absolute path and reports failures', () => {
+    const real = resolveGit();
+    const git = defaultGit(process.cwd(), real);
+    expect(String(git(['--version']))).toContain('git version');
+    expect(() => git(['definitely-not-a-command'])).toThrow('git definitely-not-a-command failed');
+  });
+});
