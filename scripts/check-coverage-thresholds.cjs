@@ -144,17 +144,22 @@ function hasPackageJson(dir) {
   return fs.existsSync(path.join(dir, 'package.json'));
 }
 
+// Package directories directly under `base` (the `<dir>/*` workspace form).
+function childPackageDirs(base) {
+  if (!fs.existsSync(base)) return [];
+  return fs
+    .readdirSync(base, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(base, entry.name))
+    .filter(hasPackageJson);
+}
+
 function resolveWorkspaces(rootDir) {
   const dirs = [];
   const failures = [];
   for (const glob of workspaceGlobs(rootDir)) {
     if (glob.endsWith('/*') && !glob.slice(0, -2).includes('*')) {
-      const base = path.join(rootDir, glob.slice(0, -2));
-      if (!fs.existsSync(base)) continue;
-      for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
-        const dir = path.join(base, entry.name);
-        if (entry.isDirectory() && hasPackageJson(dir)) dirs.push(dir);
-      }
+      dirs.push(...childPackageDirs(path.join(rootDir, glob.slice(0, -2))));
     } else if (glob.includes('*')) {
       failures.push(`workspace glob "${glob}" is not supported by the coverage gate`);
     } else if (hasPackageJson(path.join(rootDir, glob))) {
