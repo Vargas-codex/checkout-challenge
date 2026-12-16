@@ -30,3 +30,46 @@ pnpm install
 cp .env.example .env   # fill in sandbox keys
 pnpm dev
 ```
+
+## Guards de confidencialidad y secretos
+
+Un guard de Node sin dependencias (`scripts/guard.cjs`, reglas en `scripts/guard-core.cjs`) impide que términos prohibidos o secretos lleguen al historial. Corre en tres hooks de Husky y en CI:
+
+| Dónde        | Qué revisa                                                                                                |
+| ------------ | --------------------------------------------------------------------------------------------------------- |
+| `pre-commit` | Nombres y contenido de los archivos en staging (términos y patrones de secretos)                          |
+| `commit-msg` | El mensaje del commit                                                                                     |
+| `pre-push`   | Que el nombre de la rama siga `<type>/<slug>` y no contenga términos                                      |
+| CI `guard`   | Árbol versionado, `git log --all` (mensajes, autores, refs, líneas añadidas), rama y título/cuerpo del PR |
+| CI `quality` | El resultado del build en `dist/` tras compilar                                                           |
+
+Los términos prohibidos nunca viven en archivos versionados: salen del secreto de Actions `FORBIDDEN_TERMS` o del archivo local `.guard-terms` (ignorado por git), un término por línea y `#` para comentarios. La salida del guard nunca imprime el texto encontrado, solo la regla, la ruta (con los términos tapados) y la línea.
+
+- Sin `.guard-terms` ni variable, el guard local avisa y sigue aplicando las reglas de secretos.
+- En CI, si falta el secreto el job falla, así que los PR de forks o de Dependabot fallan a propósito.
+- Ramas: `<type>/<slug>` con type en `feat|fix|docs|chore|refactor|test|ci|build|perf|style|revert` (o `main`).
+- Ejecución manual: `node scripts/guard.cjs tree`, `node scripts/guard.cjs history`, `node scripts/guard.cjs dist`.
+
+## CI y protección de rama
+
+El workflow `ci` corre en cada pull request y en cada push a `main`, con dos jobs: `guard` (ver arriba) y `quality` (formato, lint, tests con umbral de cobertura, build y escaneo de `dist/`). Las acciones están fijadas por SHA completo de commit.
+
+La rama `main` exige ambos checks (`guard` y `quality`) antes de integrar:
+
+```bash
+gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input protection.json
+```
+
+Con `protection.json`:
+
+```json
+{
+  "required_status_checks": { "strict": true, "contexts": ["guard", "quality"] },
+  "enforce_admins": false,
+  "required_pull_request_reviews": null,
+  "restrictions": null,
+  "required_linear_history": false,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+```
