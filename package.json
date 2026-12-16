@@ -5,7 +5,7 @@
   "description": "Mobile-first single-product checkout with card payments (sandbox) — React SPA + NestJS on AWS Lambda + DynamoDB",
   "packageManager": "pnpm@10.34.6",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "build": "turbo run build",
@@ -16,15 +16,22 @@
     "test:cov": "turbo run test:cov",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky"
+    "prepare": "husky",
+    "lint:scripts": "eslint scripts eslint.config.mjs",
+    "test:scripts": "jest -c scripts/jest.config.cjs --coverage --ci",
+    "test:guard": "pnpm test:scripts",
+    "check:coverage-config": "node scripts/check-coverage-thresholds.cjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
+    "globals": "17.15.0",
     "husky": "^9.1.7",
+    "jest": "30.5.2",
     "lint-staged": "^17.7.0",
     "prettier": "^3.10.3",
     "turbo": "^2.11.14",
