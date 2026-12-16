@@ -31,6 +31,8 @@ cp .env.example .env   # fill in sandbox keys
 pnpm dev
 ```
 
+In local dev the SPA (Vite, `:5173`) calls the API under the same-origin `/api` base. The Vite proxy forwards `/api/*` to the Nest API on `http://localhost:3000` and strips the prefix (`/api/health` → `/health`), so no CORS is needed.
+
 ## Guards de confidencialidad y secretos
 
 Un guard de Node sin dependencias (`scripts/guard.cjs`, reglas en `scripts/guard-core.cjs`) impide que términos prohibidos o secretos lleguen al historial. Corre en tres hooks de Husky y en CI:
