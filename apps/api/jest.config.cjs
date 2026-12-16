@@ -17,12 +17,14 @@ module.exports = {
   roots: ['<rootDir>/src'],
   testMatch: ['**/*.test.ts'],
   transform: {
-    '^.+\\.ts$': ['@swc/jest', swcOptions],
-    '^.+\\.m?js$': ['@swc/jest', { module: { type: 'commonjs' } }],
+    [String.raw`^.+\.ts$`]: ['@swc/jest', swcOptions],
+    [String.raw`^.+\.m?js$`]: ['@swc/jest', { module: { type: 'commonjs' } }],
   },
   // Nest 12 packages are ESM-only: transform them to CJS instead of using experimental VM modules.
-  transformIgnorePatterns: ['/node_modules/(?!(\\.pnpm|@nestjs|load-esm|@standard-schema)/)'],
-  moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
+  transformIgnorePatterns: [
+    String.raw`/node_modules/(?!(\.pnpm|@nestjs|load-esm|@standard-schema)/)`,
+  ],
+  moduleNameMapper: { [String.raw`^(\.{1,2}/.*)\.js$`]: '$1' },
   setupFiles: ['reflect-metadata'],
   collectCoverageFrom: ['src/**/*.ts', '!src/**/*.d.ts', '!src/**/*.test.ts', '!src/main.ts'],
   coverageThreshold: {
