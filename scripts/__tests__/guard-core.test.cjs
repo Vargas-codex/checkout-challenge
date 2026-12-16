@@ -289,8 +289,10 @@ describe('addedLinesFromPatch', () => {
       '+++ /dev/null',
       '@@ -1 +0,0 @@',
       '-bye',
+      'diff --git a/dir/y.txt b/dir/y.txt',
       '--- /dev/null',
       '+++ b/dir/y.txt',
+      '@@ -0,0 +1 @@',
       '+added',
     ].join('\n');
     expect(core.addedLinesFromPatch(patch)).toEqual([
@@ -299,6 +301,43 @@ describe('addedLinesFromPatch', () => {
       { file: 'dir/y.txt', text: 'added' },
     ]);
     expect(core.addedLinesFromPatch(undefined)).toEqual([]);
+  });
+
+  test('header-shaped content inside a hunk does not switch the file', () => {
+    const patch = [
+      'diff --git a/src/a.ts b/src/a.ts',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@ -1 +1,3 @@',
+      '-- x',
+      '++ b/pnpm-lock.yaml',
+      '+secret',
+    ].join('\n');
+    expect(core.addedLinesFromPatch(patch)).toEqual([
+      { file: 'src/a.ts', text: '+ b/pnpm-lock.yaml' },
+      { file: 'src/a.ts', text: 'secret' },
+    ]);
+  });
+
+  test('lines before any hunk are headers; added lines of a deleted file stay attributed', () => {
+    const patch = ['--- /dev/null', '+++ b/a.txt', '+not content', '@@ -0,0 +1 @@', '+x'].join(
+      '\n',
+    );
+    expect(core.addedLinesFromPatch(patch)).toEqual([{ file: 'a.txt', text: 'x' }]);
+    const weird = ['diff --git a/g b/g', '+++ /dev/null', '@@ -1 +1 @@', '+y'].join('\n');
+    expect(core.addedLinesFromPatch(weird)).toEqual([{ file: '/dev/null', text: 'y' }]);
+  });
+});
+
+describe('parseNameLog', () => {
+  test('splits commits and NUL-separated paths', () => {
+    const log = '\x01abc1234\0\na b.txt\0dir/c.ts\0\x01def5678\0\r\nx\0\x01eee\0';
+    expect(core.parseNameLog(log)).toEqual([
+      { sha: 'abc1234', files: ['a b.txt', 'dir/c.ts'] },
+      { sha: 'def5678', files: ['x'] },
+      { sha: 'eee', files: [] },
+    ]);
+    expect(core.parseNameLog(undefined)).toEqual([]);
   });
 });
 

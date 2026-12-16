@@ -254,19 +254,38 @@ function parsePrePushStdin(text) {
   return branchNamesFromUpdates(parsePrePushUpdates(text));
 }
 
+// Added lines per file. File headers are read only between a `diff --git` line and the
+// first hunk, so added content shaped like a header cannot relabel the lines after it.
 function addedLinesFromPatch(patchText) {
   const out = [];
   let file = null;
-  let prev = '';
+  let inHeader = true;
   for (const line of String(patchText || '').split(/\r?\n/)) {
-    if (line.startsWith('+++ ') && prev.startsWith('--- ')) {
-      file = line === '+++ /dev/null' ? null : line.replace(/^\+\+\+ b\//, '');
-    } else if (line.startsWith('+') && file !== null) {
-      out.push({ file, text: line.slice(1) });
+    if (line.startsWith('diff --git ')) {
+      inHeader = true;
+      file = null;
+    } else if (inHeader) {
+      if (line.startsWith('@@')) inHeader = false;
+      else if (line.startsWith('+++ ')) {
+        file = line === '+++ /dev/null' ? null : line.replace(/^\+\+\+ b\//, '');
+      }
+    } else if (line.startsWith('+')) {
+      out.push({ file: file ?? '/dev/null', text: line.slice(1) });
     }
-    prev = line;
   }
   return out;
+}
+
+// Output of `git log -z --name-only --format=%x01%h`: every path each commit touched.
+function parseNameLog(logText) {
+  return String(logText || '')
+    .split('\x01')
+    .filter(Boolean)
+    .map((chunk) => {
+      const [sha, ...rest] = chunk.split('\0');
+      const files = rest.map((f) => f.replace(/^\r?\n/, '')).filter(Boolean);
+      return { sha: sha.trim(), files };
+    });
 }
 
 function redact(text, termRules) {
@@ -302,6 +321,7 @@ module.exports = {
   branchNamesFromUpdates,
   parsePrePushStdin,
   addedLinesFromPatch,
+  parseNameLog,
   redact,
   formatHit,
   maskCommands,

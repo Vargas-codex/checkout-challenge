@@ -121,15 +121,22 @@ function scanCommits(ctx, revs) {
     );
   }
   const patch = text(
-    ctx.git(['log', '-p', '-U0', '--text', '--no-color', `--format=${COMMIT_MARK}%h`, ...revs]),
+    ctx.git([
+      'log',
+      '-p',
+      '-U0',
+      '--text',
+      '--no-color',
+      '--diff-merges=first-parent',
+      `--format=${COMMIT_MARK}%h`,
+      ...revs,
+    ]),
   );
   for (const chunk of patch.split(COMMIT_MARK).filter(Boolean)) {
     const newline = chunk.indexOf('\n');
     const sha = (newline === -1 ? chunk : chunk.slice(0, newline)).trim();
     const added = core.addedLinesFromPatch(newline === -1 ? '' : chunk.slice(newline + 1));
-    const files = new Set();
     for (const { file, text: line } of added) {
-      files.add(file);
       if (core.isKnownBinaryPath(file)) continue;
       // --text prints UTF-16 and NUL-padded blobs as lines; drop the NULs before matching.
       const clean = line.replaceAll('\0', '');
@@ -137,6 +144,20 @@ function scanCommits(ctx, revs) {
         ...core.scanText(clean, file, { termRules: ctx.termRules, mode: 'history', label: sha }),
       );
     }
+  }
+  // Every path touched, including renames, empty files, binaries and merge resolutions.
+  const names = text(
+    ctx.git([
+      'log',
+      '-z',
+      '--name-only',
+      '-M',
+      '--diff-merges=first-parent',
+      '--format=%x01%h',
+      ...revs,
+    ]),
+  );
+  for (const { sha, files } of core.parseNameLog(names)) {
     for (const file of files) {
       hits.push(
         ...core.scanText(file, '(name)', { termRules: ctx.termRules, mode: 'history', label: sha }),

@@ -12,6 +12,17 @@ const hex40 = 'cd'.repeat(20);
 const pubKey = 'pu' + 'b_' + 'stagtest_' + 'a1'.repeat(10);
 const GUARD = path.join(__dirname, '..', 'guard.cjs');
 
+// One added file in `git log -p -U0` shape.
+const addFile = (file, lines) =>
+  [
+    `diff --git a/${file} b/${file}`,
+    'new file mode 100644',
+    '--- /dev/null',
+    `+++ b/${file}`,
+    `@@ -0,0 +1,${lines.length} @@`,
+    ...lines.map((l) => `+${l}`),
+  ].join('\n');
+
 function sink() {
   const s = { out: '', write: (c) => (s.out += c) };
   return s;
@@ -184,13 +195,14 @@ describe('run: branch', () => {
           if (!known) throw new Error('git cat-file failed');
           return '';
         }
+        if (c.startsWith('log -z')) return '';
         return c.startsWith('log --format=') ? meta : patch;
       };
       return { calls, git };
     };
 
     test('new branch: scans commits no remote has, and reports a term in an added line', () => {
-      const patch = `${MARK}abc1234\n--- /dev/null\n+++ b/a.txt\n+x ${TERM}\n`;
+      const patch = `${MARK}abc1234\n${addFile('a.txt', [`x ${TERM}`])}\n`;
       const { calls, git } = fake({ patch });
       const stdin = `refs/heads/feat/a ${local} refs/heads/feat/a ${zero}\n`;
       const r = exec(['branch', '--stdin'], { stdin, git });
@@ -203,7 +215,7 @@ describe('run: branch', () => {
 
     test('existing branch: scans remote..local and reports a secret or a term in a message', () => {
       const meta = `\x01abc1234\x02A <a@x.invalid>\x02C <c@x.invalid>\x02fix: ${TERM}`;
-      const patch = `${MARK}abc1234\n--- /dev/null\n+++ b/src/a.ts\n+k=${pubKey}\n`;
+      const patch = `${MARK}abc1234\n${addFile('src/a.ts', [`k=${pubKey}`])}\n`;
       const { calls, git } = fake({ meta, patch });
       const stdin = `refs/heads/feat/a ${local} refs/heads/feat/a ${remote}\n`;
       const r = exec(['branch', '--stdin'], { stdin, git });
@@ -245,23 +257,17 @@ describe('run: tree', () => {
 describe('run: history', () => {
   const MARK = '@@COMMIT@@';
   const gitFor =
-    ({ meta = '', refs = '', patch = '' }) =>
+    ({ meta = '', refs = '', patch = '', names = '' }) =>
     (c) => {
       if (c.startsWith('log --format=')) return meta;
+      if (c.startsWith('log -z')) return names;
       if (c.startsWith('for-each-ref')) return refs;
       return patch;
     };
   const commit = (sha, body) => `\x01${sha}\x02A <a@x.invalid>\x02C <c@x.invalid>\x02${body}`;
 
   test('clean history passes, including full shas in messages and markdown', () => {
-    const patch = [
-      `${MARK}abc1234`,
-      '',
-      'diff --git a/n.md b/n.md',
-      '--- /dev/null',
-      '+++ b/n.md',
-      `+commit ${sha40}`,
-    ].join('\n');
+    const patch = [`${MARK}abc1234`, '', addFile('n.md', [`commit ${sha40}`])].join('\n');
     const git = gitFor({
       meta: commit('abc1234', `revert ${sha40}\n`),
       refs: 'refs/heads/main\nrefs/remotes/origin/main\n',
@@ -272,18 +278,19 @@ describe('run: history', () => {
   });
 
   test('term in message, ref, added line and added file name', () => {
-    const patch = [
-      `${MARK}abc1234`,
-      `--- /dev/null`,
-      `+++ b/${TERM}.txt`,
-      `+${TERM}`,
-      `${MARK}def5678`,
-    ].join('\n');
-    const git = gitFor({ meta: commit('abc1234', TERM), refs: `refs/heads/feat/${TERM}\n`, patch });
+    const patch = [`${MARK}abc1234`, addFile('a.txt', [TERM]), `${MARK}def5678`].join('\n');
+    const names = `\x01abc1234\0\n${TERM}.txt\0`;
+    const git = gitFor({
+      meta: commit('abc1234', TERM),
+      refs: `refs/heads/feat/${TERM}\n`,
+      patch,
+      names,
+    });
     const r = exec(['history'], { git });
     expect(r.code).toBe(1);
     expect(r.err).toContain('TERM#0 abc1234');
     expect(r.err).toContain('TERM#0 ref#0');
+    expect(r.err.match(/TERM#0/g)).toHaveLength(4);
     expect(r.all).not.toContain(TERM);
   });
 
@@ -291,12 +298,8 @@ describe('run: history', () => {
     const wide = [...TERM].join('\0');
     const patch = [
       `${MARK}abc1234`,
-      '--- /dev/null',
-      '+++ b/notes.txt',
-      `+\0${wide}\0`,
-      '--- /dev/null',
-      '+++ b/logo.png',
-      `+\0${TERM}`,
+      addFile('notes.txt', [`\0${wide}\0`]),
+      addFile('logo.png', [`\0${TERM}`]),
     ].join('\n');
     const r = exec(['history'], { git: gitFor({ patch }) });
     expect(r.code).toBe(1);
@@ -304,8 +307,45 @@ describe('run: history', () => {
     expect(r.all).not.toContain(TERM);
   });
 
+  test('names come from the name log: renames, empty files and merges are covered', () => {
+    const names = [
+      `\x01abc1234\0\nsrc/${TERM}-renamed.ts\0`,
+      `\x01def5678\0\nempty-${TERM}\0`,
+      '\x01aaa1111\0',
+    ].join('');
+    const calls = [];
+    const git = (c) => {
+      calls.push(c);
+      return gitFor({ names })(c);
+    };
+    const r = exec(['history'], { git });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('TERM#0 abc1234');
+    expect(r.err).toContain('TERM#0 def5678');
+    expect(r.all).not.toContain(TERM);
+    const logs = calls.filter((c) => c.startsWith('log -p') || c.startsWith('log -z'));
+    expect(logs).toHaveLength(2);
+    for (const c of logs) expect(c).toContain('--diff-merges=first-parent');
+  });
+
+  test('a header-shaped added line cannot relabel content into an allowlisted path', () => {
+    const patch = [
+      `${MARK}abc1234`,
+      'diff --git a/src/a.ts b/src/a.ts',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@ -1,0 +2,3 @@',
+      '-- x',
+      '++ b/pnpm-lock.yaml',
+      `+${'ab'.repeat(32)}`,
+    ].join('\n');
+    const r = exec(['history'], { git: gitFor({ patch }) });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('HEX_LONG abc1234');
+  });
+
   test('a secret in an added line is attributed to the commit', () => {
-    const patch = `${MARK}abc1234\n--- /dev/null\n+++ b/src/a.ts\n+k=${pubKey}`;
+    const patch = `${MARK}abc1234\n${addFile('src/a.ts', [`k=${pubKey}`])}`;
     const r = exec(['history'], { git: gitFor({ patch }) });
     expect(r.err).toContain('KEY_PUBLIC_PRIVATE abc1234');
   });
