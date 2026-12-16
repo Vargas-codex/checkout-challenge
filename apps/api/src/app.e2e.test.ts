@@ -1,3 +1,4 @@
+import { HealthResponseSchema } from '@checkout/contracts';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from './app.module.js';
@@ -13,6 +14,7 @@ describe('GET /health', () => {
     const res = await request(app.getHttpServer()).get('/health');
 
     expect(res.status).toBe(200);
+    expect(() => HealthResponseSchema.parse(res.body)).not.toThrow();
     expect(res.body.status).toBe('ok');
     expect(new Date(res.body.timestamp).toISOString()).toBe(res.body.timestamp);
     await app.close();
