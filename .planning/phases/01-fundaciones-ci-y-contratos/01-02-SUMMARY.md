@@ -58,6 +58,10 @@ Zero-dependency Node guard for forbidden terms and secrets, wired into three Hus
 - PR: https://github.com/Vargas-codex/checkout-challenge/pull/4. Checks `guard` (pass, 4s) and `quality` (pass, 18s). No SonarCloud check was reported on the PR.
 - Branch protection on main applied and read back: required checks guard + quality, strict true, enforce_admins false, no required reviews, no restrictions, force pushes false, deletions false.
 
+## SonarCloud findings
+
+The first PR run failed the quality gate (new_security_rating, VULNERABILITY S4036: spawning `git` through PATH). Fixed without NOSONAR: `resolveGit()` in `scripts/guard.cjs` resolves git to an absolute path from fixed system directories only (covered by tests with injected `exists`, 69 tests, coverage about 97%). Also fixed S7778, S7754, S6582, S7780, S7781, S6660. Commits: 8500918 (first pass), then two refactor(guard) commits. Known limit: git installed outside the fixed directories makes the guard exit 2 with a clear error.
+
 ## Pending
 
 - Task 5 (user): merge PR #4.
