@@ -167,6 +167,58 @@ describe('isBinary', () => {
   });
 });
 
+describe('decodeText', () => {
+  const sample = `k=${pubKey}\r\nhas ${TERM}`;
+  const le = Buffer.from(sample, 'utf16le');
+  const be = Buffer.from(le).swap16();
+  const bomLe = Buffer.concat([Buffer.from([0xff, 0xfe]), le]);
+  const bomBe = Buffer.concat([Buffer.from([0xfe, 0xff]), be]);
+
+  test('plain UTF-8 is returned as is', () => {
+    expect(core.decodeText(Buffer.from(sample), 'a.txt')).toBe(sample);
+    expect(core.decodeText(Buffer.alloc(0))).toBe('');
+  });
+
+  test('UTF-16 with a BOM is decoded (LE and BE), BOM dropped', () => {
+    expect(core.decodeText(bomLe, 'notes.txt')).toBe(sample);
+    expect(core.decodeText(bomBe, 'notes.txt')).toBe(sample);
+  });
+
+  test('UTF-16 without a BOM is detected from the NUL parity', () => {
+    expect(core.decodeText(le, 'notes.txt')).toBe(sample);
+    expect(core.decodeText(be, 'notes.txt')).toBe(sample);
+    // An odd trailing byte is ignored.
+    expect(core.decodeText(Buffer.concat([le, Buffer.from([0x41])]), 'n.txt')).toBe(sample);
+  });
+
+  test('UTF-16 content is scanned even under a binary extension', () => {
+    expect(core.decodeText(bomLe, 'x.png')).toBe(sample);
+  });
+
+  test('known binary formats are skipped; any other NUL file is scanned without NULs', () => {
+    const mixed = Buffer.concat([
+      Buffer.from(`a${TERM}`),
+      Buffer.from([0, 0, 0]),
+      Buffer.from('b'),
+    ]);
+    expect(core.decodeText(mixed, 'img/x.PNG')).toBeNull();
+    expect(core.decodeText(mixed, 'font.woff2')).toBeNull();
+    expect(core.decodeText(mixed, 'notes.txt')).toBe(`a${TERM}b`);
+    expect(core.decodeText(mixed)).toBe(`a${TERM}b`);
+    const oneNul = Buffer.concat([Buffer.from(TERM.slice(0, 4)), Buffer.from([0])]);
+    const hidden = Buffer.concat([oneNul, Buffer.from(TERM.slice(4))]);
+    expect(core.scanText(core.decodeText(hidden, 'a.md'), 'a.md', { termRules: rules })).toEqual([
+      { rule: 'TERM#0', file: 'a.md', line: 1 },
+    ]);
+  });
+
+  test('isKnownBinaryPath matches by extension only', () => {
+    expect(core.isKnownBinaryPath('apps\\web\\logo.avif')).toBe(true);
+    expect(core.isKnownBinaryPath('notes.txt')).toBe(false);
+    expect(core.isKnownBinaryPath('png')).toBe(false);
+  });
+});
+
 describe('checkBranchName', () => {
   test('accepts conventional names', () => {
     for (const n of ['main', 'feat/guards', 'docs/phase-01-context']) {

@@ -108,15 +108,31 @@ describe('run: staged', () => {
     expect(r.all).not.toContain(TERM);
   });
 
-  test('secret-shaped content is rejected and binaries are skipped', () => {
+  test('secret-shaped content is rejected and known binaries are skipped', () => {
     const git = (c) => {
-      if (c === diff) return 'a.txt\0bin.dat\0';
-      return c === 'show :bin.dat' ? Buffer.from([0, 1, 2]) : `k=${pubKey}`;
+      if (c === diff) return 'a.txt\0bin.png\0';
+      return c === 'show :bin.png'
+        ? Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(TERM)])
+        : `k=${pubKey}`;
     };
     const r = exec(['staged'], { git });
     expect(r.code).toBe(1);
     expect(r.err).toContain('KEY_PUBLIC_PRIVATE a.txt:1');
-    expect(r.err).not.toContain('bin.dat');
+    expect(r.err).not.toContain('bin.png');
+  });
+
+  test('UTF-16 files and files with a stray NUL are still scanned', () => {
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`k=${pubKey}`, 'utf16le')]);
+    const nul = Buffer.concat([Buffer.from([0]), Buffer.from(`x ${TERM}`)]);
+    const git = (c) => {
+      if (c === diff) return 'notes.txt\0bin.dat\0';
+      return c === 'show :notes.txt' ? utf16 : nul;
+    };
+    const r = exec(['staged'], { git });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('KEY_PUBLIC_PRIVATE notes.txt:1');
+    expect(r.err).toContain('TERM#0 bin.dat:1');
+    expect(r.all).not.toContain(TERM);
   });
 });
 
@@ -216,6 +232,23 @@ describe('run: history', () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain('TERM#0 abc1234');
     expect(r.err).toContain('TERM#0 ref#0');
+    expect(r.all).not.toContain(TERM);
+  });
+
+  test('UTF-16 lines are scanned without NULs; known binary files are skipped', () => {
+    const wide = [...TERM].join('\0');
+    const patch = [
+      `${MARK}abc1234`,
+      '--- /dev/null',
+      '+++ b/notes.txt',
+      `+\0${wide}\0`,
+      '--- /dev/null',
+      '+++ b/logo.png',
+      `+\0${TERM}`,
+    ].join('\n');
+    const r = exec(['history'], { git: gitFor({ patch }) });
+    expect(r.code).toBe(1);
+    expect(r.err.match(/TERM#0/g)).toHaveLength(1);
     expect(r.all).not.toContain(TERM);
   });
 

@@ -54,8 +54,9 @@ function text(value) {
 }
 
 function scanBuffer(buf, file, ctx, mode) {
-  if (core.isBinary(buf)) return [];
-  return core.scanText(buf.toString('utf8'), file, { termRules: ctx.termRules, mode });
+  const content = core.decodeText(buf, file);
+  if (content === null) return [];
+  return core.scanText(content, file, { termRules: ctx.termRules, mode });
 }
 
 function scanName(name, ctx, mode) {
@@ -127,7 +128,7 @@ function scanHistory(ctx) {
     );
   });
   const patch = text(
-    ctx.git(['log', '--all', '-p', '-U0', '--no-color', `--format=${COMMIT_MARK}%h`]),
+    ctx.git(['log', '--all', '-p', '-U0', '--text', '--no-color', `--format=${COMMIT_MARK}%h`]),
   );
   for (const chunk of patch.split(COMMIT_MARK).filter(Boolean)) {
     const newline = chunk.indexOf('\n');
@@ -136,8 +137,11 @@ function scanHistory(ctx) {
     const files = new Set();
     for (const { file, text: line } of added) {
       files.add(file);
+      if (core.isKnownBinaryPath(file)) continue;
+      // --text prints UTF-16 and NUL-padded blobs as lines; drop the NULs before matching.
+      const clean = line.replaceAll('\0', '');
       hits.push(
-        ...core.scanText(line, file, { termRules: ctx.termRules, mode: 'history', label: sha }),
+        ...core.scanText(clean, file, { termRules: ctx.termRules, mode: 'history', label: sha }),
       );
     }
     for (const file of files) {

@@ -151,8 +151,68 @@ function scanText(text, file, opts = {}) {
   return hits;
 }
 
+const SNIFF_BYTES = 8000;
+const BOM = String.fromCodePoint(0xfeff);
+// Real binary formats: the only files whose content is never scanned.
+const BINARY_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.avif',
+  '.ico',
+  '.woff',
+  '.woff2',
+  '.ttf',
+  '.otf',
+  '.pdf',
+  '.zip',
+  '.gz',
+]);
+
 function isBinary(buffer) {
-  return buffer.subarray(0, 8000).includes(0);
+  return buffer.subarray(0, SNIFF_BYTES).includes(0);
+}
+
+function isKnownBinaryPath(file) {
+  return BINARY_EXTENSIONS.has(path.extname(normalizePath(file)).toLowerCase());
+}
+
+// 'le' / 'be' when the buffer looks like UTF-16 (BOM, or NULs on one byte parity only).
+function utf16Order(buffer) {
+  if (buffer[0] === 0xff && buffer[1] === 0xfe) return 'le';
+  if (buffer[0] === 0xfe && buffer[1] === 0xff) return 'be';
+  const head = buffer.subarray(0, SNIFF_BYTES);
+  let even = 0;
+  let odd = 0;
+  head.forEach((byte, i) => {
+    if (byte !== 0) return;
+    if (i % 2 === 0) even += 1;
+    else odd += 1;
+  });
+  // At least half of the code units must carry a NUL byte (mostly Latin text).
+  const minimum = Math.max(1, Math.floor(head.length / 4));
+  if (even === 0 && odd >= minimum) return 'le';
+  if (odd === 0 && even >= minimum) return 'be';
+  return null;
+}
+
+function decodeUtf16(buffer, order) {
+  const even = buffer.subarray(0, buffer.length - (buffer.length % 2));
+  const le = order === 'le' ? even : Buffer.from(even).swap16();
+  const decoded = le.toString('utf16le');
+  return decoded.startsWith(BOM) ? decoded.slice(1) : decoded;
+}
+
+// Text to scan, or null for a known binary format. UTF-16 is decoded; any other file with a
+// NUL byte is scanned with the NULs removed, so a stray NUL cannot hide content.
+function decodeText(buffer, file = '') {
+  const order = utf16Order(buffer);
+  if (order !== null) return decodeUtf16(buffer, order);
+  if (!isBinary(buffer)) return buffer.toString('utf8');
+  if (isKnownBinaryPath(file)) return null;
+  return buffer.toString('utf8').replaceAll('\0', '');
 }
 
 function checkBranchName(name, termRules) {
@@ -217,6 +277,8 @@ module.exports = {
   ALLOWLIST,
   scanText,
   isBinary,
+  isKnownBinaryPath,
+  decodeText,
   checkBranchName,
   parsePrePushStdin,
   addedLinesFromPatch,
