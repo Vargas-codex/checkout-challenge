@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/lint-boundaries.check.mjs",
     "test": "jest --ci",
     "test:cov": "jest --coverage --ci"
   },
