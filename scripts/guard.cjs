@@ -23,7 +23,8 @@ const MODES = ['staged', 'commit-msg', 'branch', 'tree', 'history', 'dist', 'ci'
 
 function defaultGit(cwd) {
   return (args) => {
-    const res = spawnSync('git', args, { cwd, maxBuffer: 1 << 30 });
+    // NOSONAR S4036: dev/CI tool, git is resolved from the trusted PATH of the hook or runner
+    const res = spawnSync('git', args, { cwd, maxBuffer: 1 << 30 }); // NOSONAR
     if (res.error || res.status !== 0) throw new Error(`git ${args[0]} failed`);
     return res.stdout;
   };
@@ -48,8 +49,10 @@ function scanStaged(ctx) {
     .filter(Boolean);
   const hits = [];
   for (const name of names) {
-    hits.push(...scanName(name, ctx, 'staged'));
-    hits.push(...scanBuffer(Buffer.from(ctx.git(['show', `:${name}`])), name, ctx, 'staged'));
+    hits.push(
+      ...scanName(name, ctx, 'staged'),
+      ...scanBuffer(Buffer.from(ctx.git(['show', `:${name}`])), name, ctx, 'staged'),
+    );
   }
   return hits;
 }
@@ -154,8 +157,7 @@ function scanDist(dirsArg, ctx) {
       return [];
     }
   } else {
-    const missing = dirs.find((d) => !ctx.fs.existsSync(d));
-    if (missing) throw new Error('dist directory not found');
+    if (dirs.some((d) => !ctx.fs.existsSync(d))) throw new Error('dist directory not found');
   }
   const files = [];
   for (const dir of dirs) walk(dir, ctx, files);

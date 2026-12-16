@@ -25,7 +25,7 @@ function parseTerms(text) {
 }
 
 function loadTerms({ env, readFile, cwd }) {
-  const fromEnv = parseTerms((env && env.FORBIDDEN_TERMS) || '');
+  const fromEnv = parseTerms(env?.FORBIDDEN_TERMS || '');
   if (fromEnv.length > 0) return { terms: fromEnv, source: 'env' };
   let content;
   try {
