@@ -22,13 +22,13 @@ key-decisions:
   - "Guard job skips pnpm install and cache (D-14 deviation): the guard has no dependencies"
   - "HEX_LONG exempts exactly 40 lowercase hex runs (git SHA-1) in .md files and commit/PR text (gitShaExempt option)"
   - "Exact-path HEX_LONG allowlist added for .github/workflows/ci.yml (full-SHA action pins are required by CI policy)"
-requirements-completed: []
-status: partial (tasks 1-2 done; task 3 checkpoint pending; tasks 4-5 pending)
+requirements-completed: [FND-07]
+status: complete pending human merge (task 5)
 ---
 
-# Phase 1 Plan 02: Guards Summary (partial)
+# Phase 1 Plan 02: Guards Summary
 
-Zero-dependency Node guard for forbidden terms and secrets, wired into three Husky hooks and a CI `guard` job. Tasks 1 and 2 are done; the plan stops at the Task 3 human-action checkpoint.
+Zero-dependency Node guard for forbidden terms and secrets, wired into three Husky hooks and a CI `guard` job. Tasks 1-4 are done; Task 5 (human merge of PR #4) remains.
 
 ## Commits (branch feat/guards)
 
@@ -50,10 +50,14 @@ Zero-dependency Node guard for forbidden terms and secrets, wired into three Hus
 1. [Rule 3 - Blocking] `node scripts/guard.cjs tree` flagged the three pinned action SHAs in `.github/workflows/ci.yml` as HEX_LONG. Added an exact-path HEX_LONG allowlist entry with a justification comment and a test (the plan allows this).
 2. D-14 wording: the `guard` job does not install pnpm or cache (no dependencies), as the plan prescribes.
 
+## Task 3 and 4 results
+
+- Task 3 (user): `.guard-terms` created (git-ignored, 3 terms), Actions secret `FORBIDDEN_TERMS` set, enforce_admins=false approved.
+- `guard.cjs tree --require-terms` with the real terms: exit 0. `guard.cjs history --require-terms`: exit 0 (no hits).
+- Hook proof: staged file with a synthetic term and `FORBIDDEN_TERMS` set, `git commit` exited 1; file unstaged and removed.
+- PR: https://github.com/Vargas-codex/checkout-challenge/pull/4. Checks `guard` (pass, 4s) and `quality` (pass, 18s). No SonarCloud check was reported on the PR.
+- Branch protection on main applied and read back: required checks guard + quality, strict true, enforce_admins false, no required reviews, no restrictions, force pushes false, deletions false.
+
 ## Pending
 
-- Task 3 (user): create `.guard-terms`, set the `FORBIDDEN_TERMS` secret, choose enforce_admins.
-- Task 4: local history check with real terms, hook proof, push, PR, green checks, branch protection.
-- Task 5 (user): merge the PR.
-
-History check result, hook proof, enforce_admins choice and protection read-back will be recorded by the continuation agent.
+- Task 5 (user): merge PR #4.

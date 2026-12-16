@@ -15,7 +15,7 @@ Requisitos de la entrega. Cada uno se asigna a exactamente una fase del roadmap.
 - [ ] **FND-04**: `packages/contracts` expone esquemas Zod compartidos (requests, responses, enum de estados, códigos de error, sobre de error, esquema de entrega) consumidos por web y api
 - [ ] **FND-05**: Tipo `Result`/`AsyncResult` propio (ok/err, map, flatMap, match) y value objects `Money`, `Email`, `Quantity` con tests
 - [ ] **FND-06**: Reglas de ESLint que impiden que `domain` importe Nest, AWS, Zod o `contracts`, y que `application` importe `infrastructure`
-- [ ] **FND-07**: El guard de nombre de marca y secretos cubre pre-commit, commit-msg, nombres de rama y CI (árbol y `git log`), y CI busca patrones de secretos en `dist/`
+- [x] **FND-07**: El guard de nombre de marca y secretos cubre pre-commit, commit-msg, nombres de rama y CI (árbol y `git log`), y CI busca patrones de secretos en `dist/`
 
 ### Catálogo (CAT)
 
@@ -136,7 +136,7 @@ Diferidos. Se documentan pero no entran al roadmap actual.
 | FND-04 | Phase 1 | Pending |
 | FND-05 | Phase 1 | Pending |
 | FND-06 | Phase 1 | Pending |
-| FND-07 | Phase 1 | Pending |
+| FND-07 | Phase 1 | Complete |
 | CAT-01 | Phase 5 | Pending |
 | CAT-02 | Phase 5 | Pending |
 | CAT-03 | Phase 5 | Pending |

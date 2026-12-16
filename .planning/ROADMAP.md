@@ -43,7 +43,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 01-02-PLAN.md — guard de términos y secretos: hooks, job `guard`, escaneo de dist y protección de rama (feat/guards)
+- [x] 01-02-PLAN.md — guard de términos y secretos: hooks, job `guard`, escaneo de dist y protección de rama (feat/guards)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -174,7 +174,7 @@ Las fases se ejecutan en orden numérico: 1 → 2 → 3 → 4 → 5 → 6 → 7 
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Fundaciones, CI y contratos | 1/5 | In Progress|  |
+| 1. Fundaciones, CI y contratos | 2/5 | In Progress|  |
 | 2. Núcleo de la API y adaptadores DynamoDB | 0/TBD | Not started | - |
 | 3. Capa HTTP, Swagger y primer deploy de la API | 0/TBD | Not started | - |
 | 4. Pasarela de pagos, webhook y ruta de sondeo en servidor | 0/TBD | Not started | - |
